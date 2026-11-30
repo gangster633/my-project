@@ -292,7 +292,7 @@ def synth_one(cfg, provider, voice, text, out_base, speed=1.0, style=""):
                 break
             time.sleep(2 + attempt * 3)
         else:
-            raise AiError(f"Azure가 이 문장의 소리를 비워서 보냈습니다. 잠시 뒤 다시 만들어 보세요: {text[:40]}")
+            raise AiError(f"Azure가 소리를 비워서 보냈습니다(읽을 내용: \"{text[:40]}\"). 잠시 뒤 다시 만들어 보세요. 계속되면 이 문장을 조금 고쳐 보세요.")
         out = Path(str(out_base) + ".wav")
         out.write_bytes(data)
         return out
