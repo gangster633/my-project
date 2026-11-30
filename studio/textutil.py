@@ -245,10 +245,30 @@ def strip_pauses(text):
     return re.sub(r"\s{2,}", " ", _PAUSE_MARK.sub(" ", text)).strip()
 
 
-def tts_text(text, dictionary="", numbers=True, auto_pause=False):
+# 표준어로 쓴 대본을 사람이 실제로 말하는 된소리로 읽게 한다(음성에만, 자막은 표준어 그대로).
+# 사용자 발음 사전보다 먼저 적용되므로, 사전에서 다시 바꿀 수 있다.
+TENSE_WORDS = {"물가": "물까", "장바구니": "장빠구니", "효과": "효꽈", "성과": "성꽈", "인기": "인끼", "조건": "조껀",
+               "사건": "사껀", "문법": "문뻡", "김밥": "김빱", "가능성": "가능썽", "안정성": "안정썽", "중요성": "중요썽",
+               "필요성": "필요썽", "등굣길": "등교낄", "봄비": "봄삐",
+               "술잔": "술짠", "용돈": "용똔", "잠자리": "잠짜리", "아침밥": "아침빱", "저녁밥": "저녁빱", "점심값": "점심깝",
+               "밥값": "밥깝", "물값": "물깝", "기름값": "기름깝", "집값": "집깝", "땅값": "땅깝", "찻값": "차깝"}
+_TENSE_RE = re.compile("|".join(sorted((re.escape(k) for k in TENSE_WORDS), key=len, reverse=True)))
+# 받침 ㄹ 뒤 '게요/게' (볼게요, 할게요, 드릴게요) → 께요
+_L_GE = re.compile(r"([\uac00-\ud7a3])(게요|게)(?=[\s.,!?]|$)")
+
+
+def tense_pronounce(text):
+    text = _TENSE_RE.sub(lambda m: TENSE_WORDS[m.group(0)], text)
+    return _L_GE.sub(lambda m: m.group(1) + ("께요" if m.group(2) == "게요" else "께")
+                     if (ord(m.group(1)) - 0xAC00) % 28 == 8 else m.group(0), text)
+
+
+def tts_text(text, dictionary="", numbers=True, auto_pause=False, tense=None):
     text = _PAUSE_MARK.sub(f" {PAUSE} ", text)
     if auto_pause:
         text = auto_phrase(text)
+    if numbers if tense is None else tense:  # 한국어 음성일 때만
+        text = tense_pronounce(text)
     text = apply_dictionary(text, dictionary)
     if numbers:
         text = read_numbers(text)
