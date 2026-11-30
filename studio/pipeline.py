@@ -255,7 +255,17 @@ def run_voice(p, cfg, ctx, folder, lang="ko", voice=None):
 
         def work(i):
             ctx.check()
-            f = ai.synth_one(cfg, prov, v["id"], sents[i]["tts"], raw / sents[i]["hash"], speed, v.get("style", ""))
+            if not re.search(r"[0-9A-Za-z\uac00-\ud7a3]", sents[i]["tts"]):
+                # 읽을 글자가 없는 문장(기호만 남은 줄 등)은 음성 서비스에 보내지 않고 짧은 무음으로 채운다
+                out = raw / (sents[i]["hash"] + ".wav")
+                render.silent_wav(out, 0.2)
+                sents[i]["raw"] = out.name
+                done[0] += 1
+                return
+            try:
+                f = ai.synth_one(cfg, prov, v["id"], sents[i]["tts"], raw / sents[i]["hash"], speed, v.get("style", ""))
+            except ai.AiError as e:
+                raise ai.AiError(f"{i + 1}번째 문장 「{sents[i]['text'][:30]}」: {e}")
             sents[i]["raw"] = f.name
             done[0] += 1
             ctx.report(message=f"음성 합성 중 ({done[0]}/{total})", done=done[0])
