@@ -281,10 +281,18 @@ def synth_one(cfg, provider, voice, text, out_base, speed=1.0, style=""):
         lang = "-".join(voice.split("-")[:2]) if voice.count("-") >= 2 else "ko-KR"
         ssml = (f"<speak version='1.0' xml:lang='{lang}'><voice name='{xml_escape(voice)}'>"
                 f"<prosody rate='{rate:+d}%'>{_azure_body(text)}</prosody></voice></speak>")
-        data = http_json(f"https://{azure_region(cfg)}.tts.speech.microsoft.com/cognitiveservices/v1", None,
-                         {"Ocp-Apim-Subscription-Key": cfg.get("azure_speech_key", ""), "Content-Type": "application/ssml+xml",
-                          "X-Microsoft-OutputFormat": "riff-24khz-16bit-mono-pcm"},
-                         timeout=120, retries=6, raw=True, data=ssml.encode("utf-8"))
+        # Azure 는 가끔 성공(200)이면서 빈 소리를 보낸다. 그대로 저장하면 다음에도 계속 그 빈 파일을 써서
+        # "Invalid sample rate: 0" 오류가 나므로, 빈 응답은 잠시 쉬었다 다시 받는다.
+        for attempt in range(4):
+            data = http_json(f"https://{azure_region(cfg)}.tts.speech.microsoft.com/cognitiveservices/v1", None,
+                             {"Ocp-Apim-Subscription-Key": cfg.get("azure_speech_key", ""), "Content-Type": "application/ssml+xml",
+                              "X-Microsoft-OutputFormat": "riff-24khz-16bit-mono-pcm"},
+                             timeout=120, retries=6, raw=True, data=ssml.encode("utf-8"))
+            if audio_ok(data):
+                break
+            time.sleep(2 + attempt * 3)
+        else:
+            raise AiError(f"Azure가 이 문장의 소리를 비워서 보냈습니다. 잠시 뒤 다시 만들어 보세요: {text[:40]}")
         out = Path(str(out_base) + ".wav")
         out.write_bytes(data)
         return out
@@ -292,6 +300,15 @@ def synth_one(cfg, provider, voice, text, out_base, speed=1.0, style=""):
 
 
 # ---------------- Azure 음성 (무료 등급: 한 달 50만 자) ----------------
+
+def audio_ok(data):
+    """소리 파일 내용이 비어 있지 않은지. WAV 는 머리(44바이트) 뒤에 실제 소리가 있어야 한다."""
+    if not data or len(data) < 1000:
+        return False
+    if data[:4] == b"RIFF":
+        return int.from_bytes(data[24:28], "little") > 0  # 표본 주파수 0 이면 빈 파일
+    return True
+
 
 def plain_spoken(text):
     """SSML 을 못 쓰는 엔진용: 직접 넣은 쉼(⏸)은 쉼표로, 자동 쉼(⏵)은 없앤다."""

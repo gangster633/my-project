@@ -223,7 +223,10 @@ def run_voice(p, cfg, ctx, folder, lang="ko", voice=None):
     for i, s in enumerate(sents):
         h = hashlib.sha1((vk + "|" + s["tts"]).encode("utf-8")).hexdigest()[:16]
         s["hash"] = h
-        existing = list(raw.glob(h + ".*"))
+        existing = [f for f in raw.glob(h + ".*") if ai.audio_ok(f.read_bytes()[:2048] if f.stat().st_size >= 1000 else b"")]
+        for bad in raw.glob(h + ".*"):
+            if bad not in existing:
+                _try_unlink(bad)  # 예전에 빈 소리로 저장된 파일은 버리고 다시 만든다
         if existing:
             s["raw"] = existing[0].name
         else:
