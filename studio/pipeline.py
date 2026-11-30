@@ -288,6 +288,12 @@ def run_voice(p, cfg, ctx, folder, lang="ko", voice=None):
         ctx.check()
         out = clean / f"{i:04d}.wav"
         render.clean_voice(raw / s["raw"], out, post_speed, trim=v.get("trim", True) and prov != "silent", compress=compress if prov != "silent" else None)
+        try:
+            ok = render.duration(out) > 0.05
+        except Exception:
+            ok = False
+        if not ok:  # 무음만 있는 문장은 무음 자르기 뒤 빈 파일이 되므로 짧은 무음으로 채운다
+            render.silent_wav(out, 0.2)
         parts.append(out)
         gaps.append(float(v["para_gap"]) if s["para_end"] else float(v["gap"]))
         if i % 10 == 0:
