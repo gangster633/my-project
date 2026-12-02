@@ -513,6 +513,7 @@ async function viewVoice() {
         <label class="row" style="margin-top:6px"><input type="checkbox" id="v_num" ${v.numbers ? "checked" : ""}> 숫자를 한국어로 읽기 (86주 → 팔십육 주, 3명 → 세 명). 자막에는 숫자 그대로</label>
         <p class="tiny dim" style="margin:4px 0 0">Azure·Gemini 같은 자연스러운 음성은 숫자를 스스로 잘 읽어요. 어색하면 이 칸을 끄고 다시 만들어 비교해 보세요.</p>
         <label class="field" style="margin-top:10px"><span>발음 사전 (한 줄에 하나, <span class="kbd">글자=읽기</span>)</span><textarea id="v_dict" rows="3" placeholder="KOSPI=코스피&#10;LH=엘에이치&#10;용산구=용산 구">${esc(v.dictionary)}</textarea></label>
+        <label class="field" style="margin-top:6px"><span>미리듣기 문장 (비워 두면 대본 첫 문장)</span><input id="v_ptext" placeholder="예: 그런데 정말 짜장면이 비싸진 걸까요?"></label>
         <div class="grid2" style="margin-top:10px">
           <label class="field"><span>문장 사이 쉼 <b id="gv">${v.gap}초</b></span><input type="range" id="v_gap" min="0" max="1" step="0.05" value="${v.gap}"></label>
           <label class="field"><span>문단 사이 쉼 <b id="pgv">${v.para_gap}초</b></span><input type="range" id="v_pgap" min="0" max="2" step="0.05" value="${v.para_gap}"></label>
@@ -582,7 +583,7 @@ async function previewVoice(v, btn) {
   try {
     const f = voiceForm();
     const r = await api("/api/voice_preview", {provider: v.provider, id: v.id, speed: f.speed, style: f.style, dictionary: f.dictionary, auto_pause: f.auto_pause,
-      text: (state.p.audio ? null : null) || (state.p.script ? state.p.script.split(/\n/).find(l => l.trim() && !l.startsWith("#")).slice(0, 90) : "")});
+      text: ($("#v_ptext")?.value || "").trim() || (state.p.script ? state.p.script.split(/\n/).find(l => l.trim() && !l.startsWith("#")).slice(0, 90) : "")});
     previewAudio?.pause(); previewAudio = new Audio(r.url + "?token=" + TOKEN); previewAudio.play();
   } catch (e) { fail(e); }
   btn.textContent = "▶ 미리듣기";
