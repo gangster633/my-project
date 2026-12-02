@@ -291,7 +291,12 @@ _L_GE = re.compile(r"([\uac00-\ud7a3])(게요|게)(?=[\s.,!?]|$)")
 _GAP = re.compile(r"(?<=[\uac00-\ud7a3])값")
 
 
+# '왜'를 Azure 목소리가 '에'로 읽어서 '웨'로 바꾼다(사용자 확인). 낱말로 쓰인 '왜'·'왜냐하면'·'왜요'만, '왜곡' 등은 그대로
+_WAE = re.compile(r"(?<![\uac00-\ud7a3])왜(?=[\s.,!?]|$|냐|요)")
+
+
 def tense_pronounce(text):
+    text = _WAE.sub("웨", text)
     text = _TENSE_RE.sub(lambda m: TENSE_WORDS[m.group(0)], text)
     text = _GAP.sub("깝", text)
     return _L_GE.sub(lambda m: m.group(1) + ("께요" if m.group(2) == "게요" else "께")
