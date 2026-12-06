@@ -372,6 +372,9 @@ def check_script(script, target_chars=None):
     rep = [k for k, v in starts.items() if v >= 6 and len(k) >= 4]
     if rep:
         issues.append({"level": "warn", "title": "반복되는 시작", "detail": f"'{rep[0]}…'로 시작하는 문장이 많아요."})
+    banned = [s["text"] for s in sents if re.match(r"(그리고|그래서)[\s,]", s["text"])]
+    if banned:
+        issues.append({"level": "warn", "title": "그리고·그래서", "detail": f"'그리고', '그래서'로 시작하는 문장이 {len(banned)}개 있어요: {banned[0][:30]}"})
     secs = [t for t, _ in split_sections(script) if t]
     if n > 3000 and len(secs) < 3:
         issues.append({"level": "warn", "title": "소제목", "detail": "긴 영상은 '## 소제목'을 3개 이상 두면 챕터(타임스탬프)가 자동으로 만들어져요."})
