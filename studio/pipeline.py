@@ -966,6 +966,7 @@ def set_meta(p, text):
         data[k] = [str(t).strip() for t in (data.get(k) or []) if not prompts.is_placeholder(t)]
     if not data["titles"] and prompts.is_placeholder(data.get("description")):
         raise ValueError("제목과 설명이 비어 있어요. 지시문이 아니라 AI의 답을 넣어 주세요.")
+    data["titles"] = [prompts.with_title_prefix(t) for t in data["titles"]]
     p["meta"] = {"titles": data.get("titles", []), "description": data.get("description", ""), "tags": data.get("tags", []),
                  "thumb_texts": data.get("thumb_texts", []), "pinned_comment": data.get("pinned_comment", ""),
                  "shorts": data.get("shorts") or {}}

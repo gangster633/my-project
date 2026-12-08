@@ -194,6 +194,7 @@ def build_storyboard(sentences, scene_count, style_prompt, character):
 - visual: 화면에 보일 장면을 한국어 한 문장으로.
 - prompt: 이미지 생성용 영어 프롬프트. 피사체, 행동, 배경, 구도, 조명을 구체적으로. 화풍 문구는 쓰지 말 것(프로그램이 붙인다). 렌즈·심도·보케·사진 같은 촬영 용어도 쓰지 않는다. 사람이 나오지 않는 장면은 prompt 끝에 no people 을 쓴다. 글자·로고·워터마크가 나오지 않게 하고, 실존 인물의 얼굴이나 상표를 그리지 않는다.
 - {char_rule}
+- 조선시대·고려시대 같은 옛날 장면의 어른 남자는 반드시 상투를 틀고 수염이 있게 그린다. 그런 장면의 prompt에는 topknot 과 beard 를 넣는다. 아이·여자·승려·환관은 예외.
 - mood, motion(카메라 움직임), transition(이 장면으로 들어올 때 전환)을 내용에 맞게 고른다. 전환은 대부분 cut/fade/dissolve, 구간이 바뀌는 곳만 화려한 전환을 쓴다.
 - 화풍 참고: {style_prompt}
 
@@ -201,6 +202,24 @@ JSON 한 개만 출력: {{"character": "...", "scenes": [{{"first": 0, "last": 1
 
 [문장]
 {numbered}"""
+
+
+# 옛날 장면 어른 남자: 상투와 수염
+_OLD_SCENE = re.compile(r"\b(joseon|goryeo|hanbok|yangban|gat|hanok|thatched|palanquin|topknot)\b", re.I)
+_MEN = re.compile(r"\b(man|men|king|kings|official|officials|scholar|scholars|farmer|farmers|merchant|merchants|"
+                  r"father|grandfather|husband|grandpa|general|soldier|soldiers|peddler|peddlers|"
+                  r"porter|porters|clerk|farmhand|farmhands|nobleman|noblemen)\b", re.I)
+OLD_MEN_LOOK = "every adult Korean man has a traditional topknot and a beard"
+
+
+def add_old_men_look(prompt):
+    """조선·고려 장면에 어른 남자가 나오면 상투와 수염을 꼭 그리게 한다."""
+    p = str(prompt or "").strip()
+    if not p or p.lower().rstrip(". ").endswith("no people"):
+        return p
+    if not (_OLD_SCENE.search(p) and _MEN.search(p)) or re.search(r"\btopknot\b", p, re.I) and re.search(r"\bbeard", p, re.I):
+        return p
+    return p.rstrip(". ") + ", " + OLD_MEN_LOOK
 
 
 def fix_storyboard(data, n_sent):
@@ -236,10 +255,21 @@ def fix_storyboard(data, n_sent):
         s.setdefault("mood", "calm")
         s.setdefault("motion", "zoom_in")
         s.setdefault("transition", "fade")
+        s["prompt"] = add_old_men_look(s["prompt"])
     return {"character": str(data.get("character", "")), "scenes": out}
 
 
 # ---------------- 업로드 정보 ----------------
+
+TITLE_PREFIX = "[잠들기 전 듣는]"
+
+
+def with_title_prefix(title):
+    """제목 맨 앞에 [잠들기 전 듣는] 을 붙인다. 이미 있으면 그대로."""
+    t = str(title or "").strip()
+    if not t or "잠들기 전 듣는" in t:
+        return t
+    return f"{TITLE_PREFIX} {t}"
 
 META_SCHEMA = {
     "type": "object",
@@ -261,7 +291,7 @@ META_SCHEMA = {
 def build_meta(script, sentences, chapters):
     numbered = "\n".join(f"{i}: {s}" for i, s in enumerate(sentences))
     return f"""아래 유튜브 롱폼 대본으로 업로드 정보를 만들어라.
-- titles: 클릭하고 싶지만 내용과 일치하는 제목 5개 (각 40자 이내, 낚시·허위 금지)
+- titles: 클릭하고 싶지만 내용과 일치하는 제목 5개 (낚시·허위 금지). 5개 모두 맨 앞에 {TITLE_PREFIX} 를 붙인다. 이 말을 빼고 40자 이내
 - description: 첫 2줄에 핵심 요약, 이어서 영상 내용 3~5줄. 해시태그 3개를 마지막 줄에. 챕터는 프로그램이 붙이니 쓰지 마라.
 - tags: 검색 태그 15개
 - thumb_texts: 썸네일에 크게 넣을 짧은 문구 3개 (각 12자 이내)
