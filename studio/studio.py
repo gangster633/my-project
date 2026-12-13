@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -34,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.40"
+VERSION = "1.3.41"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -254,15 +255,89 @@ def next_empty(p, after=-1):
     return next((i for i in order if not scenes[i].get("image") and not scenes[i].get("video")), None)
 
 
+def helper_put(src, label):
+    """받은 그림 파일 하나를 지금 받을 장면(없으면 다음 빈 장면)에 넣는다."""
+    with helper_lock:
+        pid = helper["pid"]
+    try:
+        with store_lock:
+            p = load_project(pid)
+            with helper_lock:
+                target = helper["target"]
+            if target is None or target >= len(p["storyboard"]["scenes"]):
+                target = next_empty(p)
+            if target is None:
+                with helper_lock:
+                    helper["error"] = "빈 장면이 없어요. 모든 장면에 그림이 들어갔어요."
+                return
+            folder = pdir(pid)
+            (folder / "uploads").mkdir(exist_ok=True)
+            dst = folder / "uploads" / f"scene_{target:03d}_{int(time.time() * 1000) % 10_000_000}{src.suffix.lower()}"
+            shutil.copy2(src, dst)
+            sc = p["storyboard"]["scenes"][target]
+            sc["image"] = f"uploads/{dst.name}"
+            sc["image_prompt_used"] = "도우미로 받음"
+            save_project(p)
+            nxt = next_empty(p, target)
+        with helper_lock:
+            helper["added"].append({"scene": target, "file": label, "at": time.time()})
+            helper["target"] = nxt
+            helper["error"] = None
+    except (OSError, ValueError, KeyError) as e:
+        with helper_lock:
+            helper["error"] = f"그림을 넣지 못했습니다: {e}"
+
+
+# 그림 사이트가 그림 위 다운로드 버튼을 없애도 되도록, 그림에서 오른쪽 클릭 → '이미지 복사'만 해도 받는다.
+# 클립보드 번호(GetClipboardSequenceNumber)는 가볍게 읽고, 바뀌었을 때만 파워셸로 그림을 꺼낸다.
+CLIP_PS = ("Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; "
+           "$i = [Windows.Forms.Clipboard]::GetImage(); "
+           "if ($i -ne $null) { $i.Save($env:VW_CLIP_OUT, [Drawing.Imaging.ImageFormat]::Png); 'ok' }")
+
+
+def clip_seq():
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        return ctypes.windll.user32.GetClipboardSequenceNumber()
+    except (OSError, AttributeError):
+        return None
+
+
+def clip_save(out):
+    """클립보드에 그림이 있으면 out(png)에 저장하고 True."""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", CLIP_PS], capture_output=True, text=True,
+                           timeout=20, env=dict(os.environ, VW_CLIP_OUT=str(out)), creationflags=0x08000000)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "ok" in (r.stdout or "") and out.exists() and out.stat().st_size > 1000
+
+
 def helper_loop():
     seen = {}
+    last_seq = None
     while True:
         time.sleep(1.0)
         with helper_lock:
             if not helper["on"]:
                 seen.clear()
+                last_seq = None
                 continue
             d, since, pid = Path(helper["dir"]), helper["since"], helper["pid"]
+        seq = clip_seq()
+        if seq is not None:
+            if last_seq is None:
+                last_seq = seq  # 도우미를 켜기 전에 복사해 둔 것은 넣지 않는다
+            elif seq != last_seq:
+                last_seq = seq
+                tmp = pdir(pid) / "uploads" / "_clipboard.png"
+                tmp.parent.mkdir(parents=True, exist_ok=True)
+                tmp.unlink(missing_ok=True)
+                if clip_save(tmp):
+                    helper_put(tmp, "복사한 그림")
+                    tmp.unlink(missing_ok=True)
         try:
             files = [f for f in d.iterdir() if f.is_file() and f.suffix.lower() in IMG_EXT and f.stat().st_mtime >= since]
         except OSError as e:
@@ -277,33 +352,7 @@ def helper_loop():
                 seen[str(f)] = size
                 continue
             seen[str(f)] = "done"
-            try:
-                with store_lock:
-                    p = load_project(pid)
-                    with helper_lock:
-                        target = helper["target"]
-                    if target is None or target >= len(p["storyboard"]["scenes"]):
-                        target = next_empty(p)
-                    if target is None:
-                        with helper_lock:
-                            helper["error"] = "빈 장면이 없어요. 모든 장면에 그림이 들어갔어요."
-                        continue
-                    folder = pdir(pid)
-                    (folder / "uploads").mkdir(exist_ok=True)
-                    dst = folder / "uploads" / f"scene_{target:03d}_{int(time.time() * 1000) % 10_000_000}{f.suffix.lower()}"
-                    shutil.copy2(f, dst)
-                    sc = p["storyboard"]["scenes"][target]
-                    sc["image"] = f"uploads/{dst.name}"
-                    sc["image_prompt_used"] = "도우미로 받음"
-                    save_project(p)
-                    nxt = next_empty(p, target)
-                with helper_lock:
-                    helper["added"].append({"scene": target, "file": f.name, "at": time.time()})
-                    helper["target"] = nxt
-                    helper["error"] = None
-            except (OSError, ValueError, KeyError) as e:
-                with helper_lock:
-                    helper["error"] = f"그림을 넣지 못했습니다: {e}"
+            helper_put(f, f.name)
 
 
 threading.Thread(target=helper_loop, daemon=True).start()
