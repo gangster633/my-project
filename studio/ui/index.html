@@ -622,11 +622,13 @@ function viewStyle() {
       <div class="panel"><h2>장면 길이</h2>
       <label class="field"><span>한 장면 평균 <b id="secv">${st.scene_seconds}초</b> → 약 <b id="cntv">${cnt(st.scene_seconds)}</b>컷</span><input type="range" id="st_sec" min="3" max="120" step="1" value="${st.scene_seconds}"></label>
       <div class="row tiny" style="margin-top:6px">빠른 선택: ${[[6, "빠른 전개"], [10, "보통"], [30, "차분"], [65, "이슈 해설형 (25분에 약 23장)"]].map(([v, n]) => `<button class="sm ghost" onclick="setSceneSec(${v})">${n}</button>`).join("")}</div>
-      <p class="tiny dim">짧을수록 화면이 자주 바뀌지만 그림이 많이 필요해요. 길면 그림 수와 비용이 크게 줄고, 한 그림을 천천히 움직이며 보여 줘요.</p></div></div>
+      <p class="tiny dim">짧을수록 화면이 자주 바뀌지만 그림이 많이 필요해요. 길면 그림 수와 비용이 크게 줄고, 한 그림을 천천히 움직이며 보여 줘요.</p>
+      <label class="field" style="margin-top:10px"><span>그림 개수 (0 = 장면마다 새 그림)</span><input type="number" id="st_imgs" min="0" max="200" value="${st.image_count ?? 0}"></label>
+      <p class="tiny dim">장면이 이보다 많으면 비슷한 장면끼리 같은 그림을 움직임만 바꿔 다시 써요. Gemini 한도에 맞춰 32장 추천. 바꾼 뒤 스토리보드를 다시 만들어야 적용돼요.</p></div></div>
     <input type="file" id="st_file" hidden accept="image/*">
     <div class="next"><button class="ghost" onclick="go('voice')">← 음성</button><button onclick="saveStyle(true)">다음: 스토리보드 →</button></div>`;
   $("#st_sec").oninput = e => { $("#secv").textContent = e.target.value + "초"; $("#cntv").textContent = cnt(+e.target.value); };
-  ["#st_custom", "#st_char", "#st_sec", "#st_ref", "#st_text"].forEach(s => $(s).addEventListener("change", () => saveStyle(false)));
+  ["#st_custom", "#st_char", "#st_sec", "#st_ref", "#st_text", "#st_imgs"].forEach(s => $(s).addEventListener("change", () => saveStyle(false)));
   document.querySelectorAll("[data-style]").forEach(c => {
     c.ondragover = e => { e.preventDefault(); c.style.outline = "2px dashed var(--accent)"; };
     c.ondragleave = () => c.style.outline = "";
@@ -640,7 +642,7 @@ async function putStyleImage(id, f) { try { await upload(f, {kind: "style", styl
 async function pickStyle(id) { $("#st_custom").value = ""; state.p.style.id = id; await saveStyle(false); viewStyle(); drawSteps(); }
 async function saveStyle(next) {
   const st = {...state.p.style, custom: $("#st_custom").value, character: $("#st_char").value, scene_seconds: +$("#st_sec").value,
-    use_ref: $("#st_ref").checked, allow_text: $("#st_text").checked, chosen: true};
+    image_count: Math.max(0, +$("#st_imgs").value || 0), use_ref: $("#st_ref").checked, allow_text: $("#st_text").checked, chosen: true};
   await save({style: st}, true);
   if (next) go("storyboard"); else drawSteps();
 }
@@ -688,14 +690,14 @@ function viewImage() {
         <option value="gemini" ${prov === "gemini" ? "selected" : ""} ${state.cfg.keys.gemini_key ? "" : "disabled"}>Google Gemini 이미지${state.cfg.keys.gemini_key ? "" : " (키 필요)"}</option>
         <option value="openai" ${prov === "openai" ? "selected" : ""} ${state.cfg.keys.openai_key ? "" : "disabled"}>OpenAI 이미지${state.cfg.keys.openai_key ? "" : " (키 필요)"}</option>
         <option value="placeholder" ${prov === "placeholder" ? "selected" : ""}>자리표시 카드 (무료, 흐름 확인용)</option></select></label>
-      <button onclick="runStep('images',{provider:'${prov}'})">빈 장면 모두 만들기 (${sb.scenes.length - done}장)</button>
+      <button onclick="runStep('images',{provider:'${prov}'})">빈 장면 모두 만들기 (${sb.scenes.filter((s, i) => !s.image && !s.video && !isFollower(sb.scenes, i)).length}장)</button>
       <button class="ghost" onclick="if(confirm('모든 장면 그림을 새로 만들까요?'))runStep('images',{provider:'${prov}',overwrite:true})">전체 다시 만들기</button>
       <span class="grow"></span><span class="pill ${done === sb.scenes.length ? "ok" : "acc"}">${done}/${sb.scenes.length} 완료</span></div>
       <div class="hint" style="margin-top:12px"><b>다른 사이트에서 만들 때</b> ① <a href="#" onclick="copyAllPrompts();return false">전체 프롬프트 복사</a> → ② 원하는 사이트에서 그림 생성 → ③ 장면 카드에 끌어다 놓기 또는 [교체]. 카드의 ✎로 프롬프트를 하나씩 복사할 수도 있어요. 여러 장을 한 번에 끌어다 놓으면 이름 순서대로 차례로 들어가요.</div></div>
     ${helperPanel()}
     <div class="igrid">${sb.scenes.map((sc, i) => `<div class="icard">
       <div class="media" data-i="${i}" style="${sc.image && !sc.video ? `background-image:url('${fileUrl(sc.image)}')` : ""}">${sc.video ? `<video src="${fileUrl(sc.video)}" muted loop onmouseenter="this.play()" onmouseleave="this.pause()"></video>` : sc.image ? "" : "여기에 그림·영상을 끌어다 놓기"}
-        <span class="num">${i + 1}${sc.video ? " · 영상" : ""}</span></div>
+        <span class="num">${i + 1}${sc.video ? " · 영상" : ""}${isFollower(sb.scenes, i) ? ` · 그림 ${sc.img} 다시` : sc.img ? ` · 그림 ${sc.img}` : ""}</span></div>
       <div class="bd"><p title="${esc(sc.visual)}">${esc(sc.visual || sc.prompt)}</p>
         <div class="row" style="gap:2px"><button class="link sm" onclick="runStep('images',{only:[${i}],provider:'${prov}'})">${sc.image ? "재생성" : "만들기"}</button>
         <button class="link sm" onclick="pickFile(${i})">교체</button><button class="link sm" title="도우미가 다음 그림을 이 장면에 넣어요" onclick="helperTarget(${i})">여기 받기</button><button class="link sm" title="프롬프트 복사" onclick="copyPrompt(${i})">✎</button><span class="grow"></span>
@@ -717,6 +719,9 @@ function viewImage() {
   });
   helperInit();
 }
+// 같은 그림(img)을 다시 쓰는 장면인가: 앞에 같은 img 장면이 있으면 그 그림을 자동으로 받는다
+const isFollower = (scenes, i) => scenes[i].img != null && scenes.findIndex(s => s.img === scenes[i].img) < i;
+
 // ---------------- 반자동 그림 도우미 ----------------
 const HELPER_SITES = {gemini: ["Gemini", "https://gemini.google.com/app"], chatgpt: ["ChatGPT", "https://chatgpt.com/"], none: ["열지 않음", ""]};
 let helperPoll = null, helperSeen = 0;
