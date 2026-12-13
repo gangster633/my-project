@@ -65,7 +65,7 @@ def new_project(name, category="경제"):
         "topic": "", "source_url": "", "source_text": "", "minutes": 10, "chars": 0, "tone_note": "", "cta": "end",
         "script": "", "translations": {}, "checks": [], "factcheck": None,
         "voice": dict(DEFAULT_VOICE), "audio": None, "audio_lang": {},
-        "style": {"id": "webtoon", "custom": "", "character": "", "scene_seconds": 8},
+        "style": {"id": "webtoon", "custom": "", "character": "", "scene_seconds": 8, "image_count": 32},
         "storyboard": None, "image_provider": "", "video": dict(DEFAULT_VIDEO), "sub": dict(DEFAULT_SUB),
         "outputs": {}, "meta": None, "langs": [],
     }
@@ -78,6 +78,7 @@ def upgrade(p):
     for key, default in (("voice", DEFAULT_VOICE), ("sub", DEFAULT_SUB), ("video", DEFAULT_VIDEO)):
         for k, v in default.items():
             p[key].setdefault(k, v)
+    p["style"].setdefault("image_count", 32)  # 1.3.42: Gemini 앱 한도에 맞춰 그림 32장
     # 예전 기본 문구를 그대로 쓰던 프로젝트는 새 기본 문구로 (직접 고친 문구는 그대로 둔다)
     if p["video"].get("shorts_cta_text") in OLD_CTA_TEXTS:
         p["video"]["shorts_cta_text"] = SHORTS_CTA_TEXT
@@ -407,7 +408,45 @@ def storyboard_prompt(p):
     sents = [s["text"] for s in (p["audio"]["sentences"] if p.get("audio") else textutil.split_sentences(p["script"]))]
     total = p["audio"]["total"] if p.get("audio") else len("".join(sents)) / 7.5
     n = max(3, round(total / float(p["style"].get("scene_seconds") or 8)))
-    return prompts.build_storyboard(sents, n, style_prompt(p), p["style"].get("character", ""))
+    return prompts.build_storyboard(sents, n, style_prompt(p), p["style"].get("character", ""), image_count(p))
+
+
+def image_count(p):
+    """그림 개수(0이면 장면마다 그림 한 장)."""
+    try:
+        return max(0, int(p["style"].get("image_count") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def image_leader(scenes, i):
+    """같은 그림을 쓰는 묶음에서 그림을 처음 보여 주는 장면 번호."""
+    g = scenes[i].get("img")
+    if g is None:
+        return i
+    return next(k for k in range(i + 1) if scenes[k].get("img") == g)
+
+
+def needs_image(p, i):
+    """그림을 받아야 하는 장면인가. 같은 그림을 다시 쓰는 장면은 앞 장면 그림을 자동으로 받는다."""
+    scenes = p["storyboard"]["scenes"]
+    sc = scenes[i]
+    return not sc.get("image") and not sc.get("video") and image_leader(scenes, i) == i
+
+
+def share_images(p):
+    """같은 img 묶음의 장면들에 첫 장면의 그림을 넣는다. 직접 다른 그림을 넣은 장면은 그대로 둔다."""
+    scenes = (p.get("storyboard") or {}).get("scenes") or []
+    for i, sc in enumerate(scenes):
+        if sc.get("img") is None or sc.get("video"):
+            continue
+        lead = scenes[image_leader(scenes, i)]
+        if lead is sc or not lead.get("image"):
+            continue
+        if not sc.get("image") or sc.get("image") == sc.get("shared_from"):
+            sc["image"] = lead["image"]
+            sc["shared_from"] = lead["image"]
+            sc["image_prompt_used"] = lead.get("image_prompt_used", "")
 
 
 def set_storyboard(p, text):
@@ -415,7 +454,7 @@ def set_storyboard(p, text):
     n = len(p["audio"]["sentences"]) if p.get("audio") else len(textutil.split_sentences(p.get("script") or ""))
     if not n:
         raise ValueError("대본이 비어 있어요. 대본을 먼저 저장해 주세요.")
-    sb = prompts.fix_storyboard(data, n)
+    sb = prompts.fix_storyboard(data, n, image_count(p))
     old = {(s["first"], s["last"]): s for s in (p.get("storyboard") or {}).get("scenes", [])}
     for s in sb["scenes"]:  # 같은 범위 장면의 그림은 이어서 쓴다
         o = old.get((s["first"], s["last"]))
@@ -523,7 +562,8 @@ def run_images(p, cfg, ctx, folder, only=None, provider=None, overwrite=False):
     prov = (provider or p.get("image_provider") or cfg.get("image_provider")
             or ("gemini" if cfg.get("gemini_key") else "openai" if cfg.get("openai_key") else "placeholder"))
     scenes = p["storyboard"]["scenes"]
-    idxs = [i for i in (only if only is not None else range(len(scenes))) if overwrite or only is not None or not scenes[i].get("image")]
+    idxs = [i for i in (only if only is not None else range(len(scenes)))
+            if only is not None or (image_leader(scenes, i) == i and (overwrite or not scenes[i].get("image")))]
     idir = Path(folder) / "images"
     idir.mkdir(exist_ok=True)
     W, H = _res(p)
@@ -548,7 +588,7 @@ def run_images(p, cfg, ctx, folder, only=None, provider=None, overwrite=False):
             old = sc.get("image")
             sc["image"] = f"images/{f.name}"
             sc["image_prompt_used"] = image_prompt(p, sc)
-            if old and old != sc["image"]:
+            if old and old != sc["image"] and not any(s.get("image") == old for s in scenes):
                 (Path(folder) / old).unlink(missing_ok=True)
         except (ai.AiError, render.RenderError) as e:
             errors.append(f"장면 {i + 1}: {e}")
@@ -558,6 +598,7 @@ def run_images(p, cfg, ctx, folder, only=None, provider=None, overwrite=False):
     workers = 1 if prov == "placeholder" else int(cfg.get("image_workers") or 3)
     with cf.ThreadPoolExecutor(workers) as ex:
         list(ex.map(work, idxs))
+    share_images(p)
     if errors:
         raise ai.AiError(f"{len(errors)}개 실패 (나머지는 저장됨). " + " / ".join(errors[:3]))
 
@@ -620,7 +661,7 @@ def helper_batch(p, start=0):
     scenes = p["storyboard"]["scenes"]
     n = len(scenes)
     order = [(start + k) % n for k in range(n)]
-    todo = [i for i in order if not scenes[i].get("image") and not scenes[i].get("video")]
+    todo = [i for i in order if needs_image(p, i)]
     if not todo:
         return "모든 장면에 그림이 들어갔어요."
     char = p["style"].get("character", "").strip()

@@ -182,10 +182,17 @@ STORY_SCHEMA = {
 }
 
 
-def build_storyboard(sentences, scene_count, style_prompt, character):
+def build_storyboard(sentences, scene_count, style_prompt, character, image_count=0):
     numbered = "\n".join(f"{i}: {s}" for i, s in enumerate(sentences))
     char_rule = (f"주인공(반복 등장 인물)의 외형은 이것으로 고정: {character}" if character.strip()
                  else "반복 등장 인물이 필요하면 나이·성별·머리·옷차림을 영어 한 문장으로 정해 character 에 쓰고, 모든 장면에서 똑같이 유지한다. 필요 없으면 빈 문자열.")
+    use_img = 0 < image_count < scene_count
+    img_rule = (f"""
+- 그림은 {image_count}장만 만든다. 장면마다 img 에 쓸 그림 번호(1~{image_count})를 적는다. 그림 번호는 처음 나오는 순서대로 1, 2, 3… 으로 매긴다.
+- 같은 img 를 쓰는 장면은 같은 그림을 다시 보여 준다. 같은 인물·장소·분위기가 다시 나오는 장면끼리 묶어서, 다시 봐도 어색하지 않게 한다. 그림 {image_count}장을 모두 쓴다.
+- 그 그림이 처음 나오는 장면의 prompt 로 그림을 만든다. 다시 쓰는 장면의 visual·prompt 는 처음 장면과 같게 쓰고, motion 은 앞에서 쓴 것과 다르게 고른다.
+- 바로 앞 장면과 같은 img 는 쓰지 않는다.""" if use_img else "")
+    img_ex = ', "img": 1' if use_img else ""
     return f"""너는 유튜브 영상 스토리보드 감독이다. 번호 붙은 내레이션 문장을 연속된 장면 약 {scene_count}개로 묶고 장면마다 이미지 생성 프롬프트를 써라.
 
 규칙
@@ -196,9 +203,9 @@ def build_storyboard(sentences, scene_count, style_prompt, character):
 - {char_rule}
 - 조선시대·고려시대 같은 옛날 장면의 어른 남자는 반드시 상투를 틀고 수염이 있게 그린다. 그런 장면의 prompt에는 topknot 과 beard 를 넣는다. 아이·여자·승려·환관은 예외.
 - mood, motion(카메라 움직임), transition(이 장면으로 들어올 때 전환)을 내용에 맞게 고른다. 전환은 대부분 cut/fade/dissolve, 구간이 바뀌는 곳만 화려한 전환을 쓴다.
-- 화풍 참고: {style_prompt}
+- 화풍 참고: {style_prompt}{img_rule}
 
-JSON 한 개만 출력: {{"character": "...", "scenes": [{{"first": 0, "last": 1, "visual": "...", "prompt": "...", "mood": "calm", "motion": "zoom_in", "transition": "fade"}}]}}
+JSON 한 개만 출력: {{"character": "...", "scenes": [{{"first": 0, "last": 1, "visual": "...", "prompt": "...", "mood": "calm", "motion": "zoom_in", "transition": "fade"{img_ex}}}]}}
 
 [문장]
 {numbered}"""
@@ -222,7 +229,7 @@ def add_old_men_look(prompt):
     return p.rstrip(". ") + ", " + OLD_MEN_LOOK
 
 
-def fix_storyboard(data, n_sent):
+def fix_storyboard(data, n_sent, image_count=0):
     """AI가 낸 장면 범위를 검사해 빈틈·겹침 없이 0..n-1 을 덮도록 고친다."""
     if not isinstance(data, dict):
         raise ValueError("스토리보드 JSON 모양이 아니에요. AI의 답 전체를 넣어 주세요.")
@@ -256,7 +263,39 @@ def fix_storyboard(data, n_sent):
         s.setdefault("motion", "zoom_in")
         s.setdefault("transition", "fade")
         s["prompt"] = add_old_men_look(s["prompt"])
+    fix_image_groups(out, image_count)
     return {"character": str(data.get("character", "")), "scenes": out}
+
+
+MOTIONS = ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down"]
+
+
+def fix_image_groups(scenes, image_count):
+    """그림 개수를 정했으면 장면마다 img(같은 그림을 쓰는 묶음 번호)를 1부터 처음 나오는 순서로 맞춘다.
+    AI가 img 를 빠뜨렸으면 이웃 장면끼리 고르게 묶는다. 다시 쓰는 장면은 앞과 다른 움직임을 준다."""
+    n = len(scenes)
+    if not image_count or image_count >= n:
+        for s in scenes:
+            s.pop("img", None)
+        return
+    raw = []
+    for s in scenes:
+        try:
+            raw.append(int(s.get("img")))
+        except (TypeError, ValueError):
+            raw.append(None)
+    if any(v is None for v in raw):  # 빠진 게 있으면 이웃끼리 고르게
+        raw = [i * image_count // n for i in range(n)]
+    renum, used = {}, {}
+    for s, v in zip(scenes, raw):
+        if v not in renum:
+            renum[v] = len(renum) + 1
+        g = renum[v]
+        s["img"] = g
+        motions = used.setdefault(g, [])
+        if motions and s.get("motion") in motions:
+            s["motion"] = next((m for m in MOTIONS if m not in motions), MOTIONS[len(motions) % len(MOTIONS)])
+        motions.append(s.get("motion"))
 
 
 # ---------------- 업로드 정보 ----------------

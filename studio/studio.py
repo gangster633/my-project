@@ -35,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.41"
+VERSION = "1.3.42"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -91,6 +91,7 @@ def save_project(p):
     with store_lock:
         d = pdir(p["id"])
         d.mkdir(parents=True, exist_ok=True)
+        pipeline.share_images(p)
         p["updated"] = time.strftime("%Y-%m-%d %H:%M")
         tmp = d / "project.tmp"
         tmp.write_text(json.dumps(p, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -252,7 +253,7 @@ def default_downloads():
 def next_empty(p, after=-1):
     scenes = p["storyboard"]["scenes"]
     order = list(range(after + 1, len(scenes))) + list(range(0, after + 1))
-    return next((i for i in order if not scenes[i].get("image") and not scenes[i].get("video")), None)
+    return next((i for i in order if pipeline.needs_image(p, i)), None)
 
 
 def helper_put(src, label):
@@ -724,7 +725,7 @@ class Handler(BaseHTTPRequestHandler):
                 cfg["last_voice"]["dictionary"] = p["voice"].get("dictionary", "")
                 cfg["last_sub"] = p["sub"]
                 cfg["last_video"] = p["video"]
-                cfg["last_style"] = {k: p["style"].get(k) for k in ("id", "custom", "scene_seconds", "chosen")}
+                cfg["last_style"] = {k: p["style"][k] for k in ("id", "custom", "scene_seconds", "image_count", "chosen") if k in p["style"]}
                 cfg["last_assets"] = {k: str(pdir(p["id"]) / p["video"][k]) for k in ("logo", "bgm") if p["video"].get(k)}
                 save_config(cfg)
             return self.send(HTTPStatus.OK, {"ok": True})
