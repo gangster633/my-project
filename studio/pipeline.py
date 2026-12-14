@@ -883,7 +883,8 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
         os.replace(part, cdir / name)
 
     # CPU 코어 수만큼 동시에 만들 때 가장 빠르다(4코어 측정: 2개씩보다 1.3배)
-    workers = max(1, min(int(cfg.get("render_workers") or (os.cpu_count() or 2)), 8))
+    # 단, 코어 하나는 다른 프로그램 몫으로 남기고 최대 6개까지 (메모리를 지나치게 잡지 않게)
+    workers = max(1, min(int(cfg.get("render_workers") or max((os.cpu_count() or 2) - 1, 1)), 6))
     with cf.ThreadPoolExecutor(workers) as ex:
         futs = [ex.submit(make_clip, j) for j in todo]
         try:

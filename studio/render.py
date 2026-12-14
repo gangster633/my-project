@@ -13,7 +13,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# 창 없이 + 우선순위 '낮음'으로 실행: 영상 만드는 동안에도 다른 프로그램이 먹통이 되지 않게
+NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 
 
 class RenderError(Exception):
@@ -376,7 +377,8 @@ def prepare_still(src, dst, w, h, vertical_blur, factor=1):
 
 def scene_clip(src, dst, dur, motion, w, h, fps=30, is_video=False, fill="freeze", vertical_blur=False, workdir=None, strength=0.12):
     """장면 하나를 dur 초짜리 무음 mp4 로."""
-    enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(fps), "-an"]
+    # 장면 클립은 여러 개를 동시에 만드므로 하나당 인코딩 스레드를 2개로 묶는다(코어 수보다 훨씬 많은 스레드가 몰려 컴퓨터가 멈추지 않게)
+    enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(fps), "-an", "-threads", "2"]
     if is_video:
         src_d = duration(src)
         args = []
@@ -396,7 +398,7 @@ def scene_clip(src, dst, dur, motion, w, h, fps=30, is_video=False, fill="freeze
     # 움직임 계산 전에 yuv420p 로 바꾸면 처리할 화소가 절반이라 더 빠르다. 결과 화면은 같다.
     vf = (f"format=yuv420p,loop=loop={frames - 1}:size=1:start=0,setpts=N/{fps}/TB,"
           + (eff + "," if eff else "") + "setsar=1")
-    run(["-i", prep, "-vf", vf, "-frames:v", str(frames)] + enc + [dst])
+    run(["-filter_threads", "1", "-i", prep, "-vf", vf, "-frames:v", str(frames)] + enc + [dst])
     try:
         prep.unlink()
     except OSError:
@@ -584,7 +586,9 @@ def final_render(workdir, clips, scene_times, transitions, narration, out, w, h,
     n = len(clips)
     args, fc = [], []
     for c in clips:
-        args += ["-i", c]
+        # 장면 클립 수십 개를 한꺼번에 여는데, 클립마다 코어 수만큼 해독 스레드를 띄우면 메모리가 몇 GB 로 불어난다.
+        # 장면 클립은 한 번에 한 장면씩만 쓰이므로 해독 스레드 1개면 충분하다 (36개 기준 2.1GB → 0.8GB, 속도 같음)
+        args += ["-threads", "1", "-i", c]
     vidx = n
     # 영상 이어 붙이기
     if n == 1:
