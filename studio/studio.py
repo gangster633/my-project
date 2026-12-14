@@ -35,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.43"
+VERSION = "1.3.44"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -693,6 +693,8 @@ class Handler(BaseHTTPRequestHandler):
                 p["sub"].update(cfg["last_sub"])
             if cfg.get("last_video"):
                 p["video"].update({k: v for k, v in cfg["last_video"].items() if k not in ("logo", "bgm")})
+                if "shorts_cta_style" not in cfg["last_video"] and p["video"].get("shorts_cta_text") in (pipeline.BIG_CTA_TEXT,) + pipeline.OLD_CTA_TEXTS:
+                    p["video"]["shorts_cta_text"] = pipeline.SHORTS_CTA_TEXT  # 1.3.44 전 설정: 새 버튼형 문구로
             for k in ("topic", "source_url", "source_text", "minutes"):
                 if d.get(k):
                     p[k] = d[k]

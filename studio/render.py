@@ -449,6 +449,53 @@ def _cta_scale_y(cta, st):
     return int(min(max(want / fit, 1.0), 1.4) * 100)
 
 
+BADGE_Y = 0.765  # 버튼형 안내의 세로 위치(화면 높이 비율). 유튜브가 띄우는 채널·제목 줄 바로 위
+
+
+def _pill(pw, ph):
+    """둥근 알약 모양(ASS 그리기 명령). 왼쪽 위가 (0,0)."""
+    r, c = ph / 2, ph / 2 * 0.5523
+    n = lambda v: f"{v:.0f}"
+    return (f"m {n(r)} 0 l {n(pw - r)} 0 b {n(pw - r + c)} 0 {n(pw)} {n(r - c)} {n(pw)} {n(r)} "
+            f"b {n(pw)} {n(r + c)} {n(pw - r + c)} {n(ph)} {n(pw - r)} {n(ph)} l {n(r)} {n(ph)} "
+            f"b {n(r - c)} {n(ph)} 0 {n(r + c)} 0 {n(r)} b 0 {n(r - c)} {n(r - c)} 0 {n(r)} 0")
+
+
+def _chevron(sz):
+    """아래를 가리키는 꺾쇠(∨) 한 개. 폭 sz."""
+    t = sz * 0.26
+    n = lambda v: f"{v:.0f}"
+    return f"m 0 0 l {n(t)} 0 l {n(sz / 2)} {n(sz / 2 - t * 0.4)} l {n(sz - t)} 0 l {n(sz)} 0 l {n(sz / 2)} {n(sz / 2 + t * 0.6)}"
+
+
+def _badge_lines(cta, st, w, h, font):
+    """쇼츠 아래쪽 분홍 버튼형 안내('전체 영상은 아래 버튼에서')와 깜빡이며 내려가는 꺾쇠 두 개."""
+    text = " ".join(l.strip() for l in str(cta[0]).replace("\r", "").split("\n") if l.strip())
+    text = text.replace("\\", "").replace("{", "(").replace("}", ")")
+    t0, t1 = cta[1], cta[2]
+    color = st.get("cta_color") or "#f07b85"
+    units = _text_units(text)
+    fs = int(min(w * float(st.get("cta_size", 0.13)) * 0.42, w * 0.80 / units))
+    pw, ph = units * fs + fs * 1.3, fs * 1.75
+    cx, cy = w // 2, int(h * BADGE_Y)
+    fill = _ass_color(color)
+    out = [f"Dialogue: 3,{_ts(t0)},{_ts(t1)},Badge,,0,0,0,,{{\\an7\\pos({cx - pw / 2:.0f},{cy - ph / 2:.0f})\\bord0\\shad{max(w * 0.004, 2):.0f}\\4a&H90&\\1c{fill}\\fad(300,0)\\p1}}{_pill(pw, ph)}{{\\p0}}",
+           f"Dialogue: 4,{_ts(t0)},{_ts(t1)},Badge,,0,0,0,,{{\\an5\\pos({cx},{cy})\\fn{font}\\fs{fs}\\b1\\1c&HFFFFFF&\\bord0\\shad0\\fad(300,0)}}{text}"]
+    # 꺾쇠: 0.9초마다 살짝 내려가며 나타났다 사라짐 (아래를 보라는 신호)
+    cz = int(fs * 1.25)
+    x = cx - cz // 2
+    y = cy + ph / 2 + fs * 0.35
+    k = t0
+    while k < t1 - 0.2:
+        e = min(k + 0.9, t1)
+        for j in range(2):
+            yy = y + j * cz * 0.5
+            out.append(f"Dialogue: 3,{_ts(k)},{_ts(e)},Badge,,0,0,0,,{{\\an7\\move({x},{yy:.0f},{x},{yy + fs * 0.3:.0f})\\bord{max(w * 0.003, 2):.0f}\\3c&H000000&\\3a&HC0&\\shad0\\1c{fill}"
+                       f"\\alpha&HFF&\\t(0,250,\\alpha&H00&)\\t(600,900,\\alpha&HFF&)\\p1}}{_chevron(cz)}{{\\p0}}")
+        k = e
+    return out
+
+
 def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
     """cues: [(start, end, text)]. st: 자막 스타일 설정. title: 쇼츠 위쪽에 고정할 제목.
     cta: (문구, 시작, 끝) 쇼츠 끝에 화면 가운데 아래쪽에 띄우는 안내 문구."""
@@ -478,6 +525,7 @@ def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
         f"Style: Text,{font},{text_style}",
         f"Style: Box,{font},{box_style}",
         f"Style: Title,{font},{int(w * float(st.get('title_size', 0.075)))},{_ass_color(st.get('title_color', '#ffffff'))},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,{w * 0.01:.1f},{w * 0.004:.1f},8,{int(w * 0.06)},{int(w * 0.06)},{int(h * 0.09)},1",
+        f"Style: Badge,{font},{int(w * 0.05)},&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1",
         f"Style: Cta,{font},{_cta_size(cta, w, st)},&H0000E6FF,&H000000FF,&H40000000,&H40000000,-1,0,0,0,100,{_cta_scale_y(cta, st)},0,0,3,{w * 0.03:.1f},0,5,0,0,0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
@@ -486,7 +534,9 @@ def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
     if title:
         t = title.replace("{", "(").replace("}", ")").replace("\n", "\\N")
         lines.append(f"Dialogue: 2,{_ts(0)},{_ts(title_end or 3600)},Title,,0,0,0,,{t}")
-    if cta:
+    if cta and st.get("cta_style") == "badge":
+        lines += _badge_lines(cta, st, w, h, font)
+    elif cta:
         t = cta[0].replace("\\", "").replace("{", "(").replace("}", ")").replace("\r", "").replace("\n", "\\N")
         lines.append(f"Dialogue: 3,{_ts(cta[1])},{_ts(cta[2])},Cta,,0,0,0,,{{\\pos({w // 2},{int(h * 0.5)})\\fad(350,0)}}{t}")
     for s, e, text in cues:

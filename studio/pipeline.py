@@ -40,7 +40,8 @@ class Ctx:
 # ---------------- 기본값 ----------------
 
 # 쇼츠 끝에 띄우는 안내 문구 (휴대폰 쇼츠 화면 아래쪽의 '관련 동영상' 버튼으로 롱폼에 오게)
-SHORTS_CTA_TEXT = "전체 영상 보기\n▼ 아래 링크 클릭"
+SHORTS_CTA_TEXT = "전체 영상은 아래 버튼에서"   # 버튼형(기본)
+BIG_CTA_TEXT = "전체 영상 보기\n▼ 아래 링크 클릭"  # 큰 글자형
 OLD_CTA_TEXTS = ("전체 이야기는\n▼ 아래 버튼에서",)
 
 DEFAULT_VOICE = {"provider": "", "id": "", "name": "", "speed": 1.0, "style": "", "trim": True,
@@ -54,6 +55,7 @@ DEFAULT_VIDEO = {"resolution": "1920x1080", "fps": 30, "effect": "ai", "strength
                  "trans_dur": 0.5, "subtitles": True, "fill": "freeze", "logo": "", "logo_scale": 0.12, "logo_x": 0.96,
                  "logo_y": 0.04, "logo_opacity": 0.9, "bgm": "", "bgm_volume": 0.22, "bgm_duck": True,
                  "shorts_cta": True, "shorts_cta_text": SHORTS_CTA_TEXT, "shorts_cta_sec": 4,
+                 "shorts_cta_style": "badge", "shorts_cta_always": True, "shorts_cta_color": "#f07b85",
                  "shorts_speed": 1.15, "shorts_fill": "crop",
                  "shorts_cta_size": 0.13, "shorts_title_size": 0.08, "shorts_title_color": "#ffffff"}
 
@@ -75,13 +77,19 @@ def upgrade(p):
     """예전 버전 프로젝트에 새 항목을 채운다."""
     for k, v in new_project("").items():
         p.setdefault(k, v)
+    if "shorts_cta_style" not in p.get("video", {}) and isinstance(p.get("video"), dict) and p["video"]:
+        # 1.3.44 전 프로젝트: 예전 기본 문구를 쓰던 곳은 새 버튼형으로, 직접 고친 문구는 큰 글자형 그대로
+        txt = p["video"].get("shorts_cta_text")
+        p["video"]["shorts_cta_style"] = "badge" if txt in (None, BIG_CTA_TEXT) + OLD_CTA_TEXTS else "big"
+        if p["video"]["shorts_cta_style"] == "badge":
+            p["video"]["shorts_cta_text"] = SHORTS_CTA_TEXT
     for key, default in (("voice", DEFAULT_VOICE), ("sub", DEFAULT_SUB), ("video", DEFAULT_VIDEO)):
         for k, v in default.items():
             p[key].setdefault(k, v)
     p["style"].setdefault("image_count", 32)  # 1.3.42: Gemini 앱 한도에 맞춰 그림 32장
     # 예전 기본 문구를 그대로 쓰던 프로젝트는 새 기본 문구로 (직접 고친 문구는 그대로 둔다)
     if p["video"].get("shorts_cta_text") in OLD_CTA_TEXTS:
-        p["video"]["shorts_cta_text"] = SHORTS_CTA_TEXT
+        p["video"]["shorts_cta_text"] = SHORTS_CTA_TEXT if p["video"].get("shorts_cta_style") == "badge" else BIG_CTA_TEXT
     return p
 
 
@@ -902,7 +910,9 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
     cta = None
     if shorts and vcfg.get("shorts_cta", True) and str(vcfg.get("shorts_cta_text", "")).strip():
         sec = min(max(float(vcfg.get("shorts_cta_sec") or 4), 1.0) * speed, max(total - 1, 1.0))
-        cta = (str(vcfg["shorts_cta_text"]).strip(), max(total - sec, 0), total)
+        badge = vcfg.get("shorts_cta_style", "badge") == "badge"
+        start = 0.0 if badge and vcfg.get("shorts_cta_always", True) else max(total - sec, 0)
+        cta = (str(vcfg["shorts_cta_text"]).strip(), start, total)
     if vcfg.get("subtitles", True) or cta:
         title = None
         if not vcfg.get("subtitles", True):
@@ -910,7 +920,9 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
         else:
             cues_ass = cues
         if shorts:
-            scfg.update(position="bottom", size=float(scfg.get("size", 17)) * 1.5, margin=0.26)
+            badge = vcfg.get("shorts_cta_style", "badge") == "badge" and cta
+            scfg.update(position="bottom", size=float(scfg.get("size", 17)) * 1.5, margin=0.30 if badge else 0.26,
+                        cta_style="badge" if badge else "big", cta_color=vcfg.get("shorts_cta_color") or "#f07b85")
             title = ((p.get("meta") or {}).get("shorts") or {}).get("title") or p.get("name", "")
             tsize = min(max(float(vcfg.get("shorts_title_size") or 0.08), 0.05), 0.12)
             # 글자가 클수록 한 줄에 적게. 3줄을 넘으면 넘치지 않게 글자를 줄인다(제목이 잘리지 않게).
