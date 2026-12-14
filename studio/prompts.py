@@ -301,6 +301,25 @@ def fix_image_groups(scenes, image_count):
 # ---------------- 업로드 정보 ----------------
 
 TITLE_PREFIX = "[잠들기 전 듣는]"
+LINK_MARK = "[링크]"
+SHORTS_LINK_LINE = f"▶ 전체 영상 보기 👉 {LINK_MARK}"
+
+
+def fix_shorts_comment(text, shorts_title=""):
+    """쇼츠 고정 댓글: 비었으면 기본 문구를 만들고, [링크] 자리가 없으면 마지막 줄에 붙인다."""
+    t = "" if is_placeholder(text) else str(text).strip()
+    if not t:
+        head = str(shorts_title or "").strip()
+        t = (f"{head}\n" if head else "") + "이 이야기의 끝이 궁금하다면 전체 영상에서 들어 보세요."
+    if LINK_MARK not in t:
+        t = t.rstrip() + "\n" + SHORTS_LINK_LINE
+    return t
+
+
+def fill_link(text, url):
+    """[링크] 자리에 롱폼 주소를 넣는다. 주소가 없으면 그대로."""
+    url = str(url or "").strip()
+    return text.replace(LINK_MARK, url) if url else text
 
 
 def with_title_prefix(title):
@@ -318,11 +337,12 @@ META_SCHEMA = {
         "tags": {"type": "array", "items": {"type": "string"}},
         "thumb_texts": {"type": "array", "items": {"type": "string"}},
         "pinned_comment": {"type": "string"},
+        "shorts_comment": {"type": "string"},
         "shorts": {"type": "object", "properties": {
             "first": {"type": "integer"}, "last": {"type": "integer"}, "title": {"type": "string"}},
             "required": ["first", "last", "title"], "additionalProperties": False},
     },
-    "required": ["titles", "description", "tags", "thumb_texts", "pinned_comment", "shorts"],
+    "required": ["titles", "description", "tags", "thumb_texts", "pinned_comment", "shorts_comment", "shorts"],
     "additionalProperties": False,
 }
 
@@ -335,6 +355,7 @@ def build_meta(script, sentences, chapters):
 - tags: 검색 태그 15개
 - thumb_texts: 썸네일에 크게 넣을 짧은 문구 3개 (각 12자 이내)
 - pinned_comment: 시청자 참여를 부르는 고정 댓글 한 개
+- shorts_comment: 쇼츠에 고정할 댓글. 쇼츠가 끊긴 뒤의 이야기가 궁금해지게 2~3줄(답은 말하지 말 것), 마지막 줄은 정확히 "{SHORTS_LINK_LINE}"
 - shorts: 쇼츠로 잘라 쓸 가장 강한 연속 구간(아래 문장 번호 first~last, 낭독 35~45초 분량, 답을 다 말하지 말고 궁금증이 남는 곳에서 끊기)과 쇼츠 제목
 
 챕터(참고): {', '.join(chapters) or '없음'}
