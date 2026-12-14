@@ -1010,7 +1010,8 @@ def set_meta(p, text):
     data["titles"] = [prompts.with_title_prefix(t) for t in data["titles"]]
     p["meta"] = {"titles": data.get("titles", []), "description": data.get("description", ""), "tags": data.get("tags", []),
                  "thumb_texts": data.get("thumb_texts", []), "pinned_comment": data.get("pinned_comment", ""),
-                 "shorts": data.get("shorts") or {}}
+                 "shorts": data.get("shorts") or {},
+                 "shorts_comment": prompts.fix_shorts_comment(data.get("shorts_comment"), (data.get("shorts") or {}).get("title", ""))}
 
 
 def run_meta(p, cfg, ctx):

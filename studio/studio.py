@@ -35,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.42"
+VERSION = "1.3.43"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -516,7 +516,9 @@ class Handler(BaseHTTPRequestHandler):
                                              "length_warning": pipeline.length_warning(p),
                                              "scene_times": pipeline.scene_times(p) if p.get("audio") and p.get("storyboard") else [],
                                              "chapters": [[pipeline.fmt_time(t), n] for t, n in pipeline.chapters(p)],
-                                             "description": pipeline.full_description(p)})
+                                             "description": pipeline.full_description(p),
+                                             "shorts_comment": prompts.fix_shorts_comment((p.get("meta") or {}).get("shorts_comment"),
+                                                                                          ((p.get("meta") or {}).get("shorts") or {}).get("title", "")) if p.get("meta") else ""})
         if path == "/api/helper":
             with helper_lock:
                 h = dict(helper, added=list(helper["added"][-30:]))

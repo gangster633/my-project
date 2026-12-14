@@ -945,6 +945,8 @@ function pickAsset(kind) {
   inp.onchange = async () => { try { await upload(inp.files[0], {id: state.pid, kind, token: TOKEN}); await save(videoForm(), true); await loadProject(); viewVideo(); } catch (e) { fail(e); } };
   inp.click();
 }
+function fillLink(t, url) { url = (url || "").trim(); return url ? (t || "").split("[링크]").join(url) : (t || ""); }
+function fillShortsComment() { const b = $("#sh_cmt"); if (b) b.value = fillLink(b.dataset.raw, $("#long_url").value); }
 async function saveCta() {
   await save({video: {...state.p.video, shorts_cta: $("#sh_cta").checked, shorts_cta_text: $("#sh_cta_txt").value, shorts_cta_sec: +$("#sh_cta_sec").value, shorts_speed: +$("#sh_spd").value, shorts_fill: $("#sh_fill").value, shorts_cta_size: +$("#sh_cs").value, shorts_title_size: +$("#sh_ts").value, shorts_title_color: $("#sh_tc").value}}, true);
   toast("쇼츠 설정을 저장했어요. 쇼츠를 다시 만들면 들어가요");
@@ -1003,8 +1005,12 @@ function viewExport() {
         <h3 style="margin-top:14px">설명 (챕터 포함)</h3><div class="copybox"><textarea id="desc" rows="10">${esc(state.info.description)}</textarea><button class="sm ghost" onclick="copy($('#desc').value)">복사</button></div>
         ${state.info.chapters.length < 3 ? `<p class="tiny warn">챕터는 '## 소제목'이 3개 이상이고 음성을 만든 뒤에 자동으로 붙어요.</p>` : ""}
         <h3 style="margin-top:14px">태그</h3><div class="copybox"><textarea rows="2" id="tags">${esc(m.tags.join(", "))}</textarea><button class="sm ghost" onclick="copy($('#tags').value)">복사</button></div>
-        <h3 style="margin-top:14px">고정 댓글</h3><div class="copybox"><textarea rows="2" id="pin">${esc(m.pinned_comment)}</textarea><button class="sm ghost" onclick="copy($('#pin').value)">복사</button></div>`
-        : `<p class="tiny dim" style="margin-top:8px">클릭을 부르되 내용과 맞는 제목 5개, 챕터가 붙은 설명, 태그 15개, 썸네일 문구, 고정 댓글, 쇼츠 구간을 한 번에 만들어요.</p>`}
+        <h3 style="margin-top:14px">고정 댓글</h3><div class="copybox"><textarea rows="2" id="pin">${esc(m.pinned_comment)}</textarea><button class="sm ghost" onclick="copy($('#pin').value)">복사</button></div>
+        <h3 style="margin-top:14px">쇼츠 고정 댓글 (전체 영상 링크)</h3>
+        <label class="field"><span>롱폼 영상 주소 (유튜브에 올린 뒤 '공유'에서 복사해 붙여 넣기)</span><input id="long_url" placeholder="https://youtu.be/..." value="${esc(p.long_url || "")}" oninput="fillShortsComment()" onchange="save({long_url: this.value.trim()}, true)"></label>
+        <div class="copybox" style="margin-top:6px"><textarea rows="4" id="sh_cmt" data-raw="${esc(state.info.shorts_comment)}" oninput="this.dataset.raw=this.value.split($('#long_url').value.trim()||'[링크]').join('[링크]')">${esc(fillLink(state.info.shorts_comment, p.long_url))}</textarea><button class="sm ghost" onclick="if($('#sh_cmt').value.includes('[링크]')&&!confirm('아직 롱폼 주소를 넣지 않았어요. 그대로 복사할까요?'))return;copy($('#sh_cmt').value)">복사</button></div>
+        <p class="tiny dim">쇼츠를 올린 뒤 이 댓글을 달고 '고정'해 두면 맨 위에 보여요. 주소를 넣으면 [링크] 자리가 바뀌어요.</p>`
+        : `<p class="tiny dim" style="margin-top:8px">클릭을 부르되 내용과 맞는 제목 5개, 챕터가 붙은 설명, 태그 15개, 썸네일 문구, 고정 댓글, 쇼츠 구간과 쇼츠 댓글을 한 번에 만들어요.</p>`}
     </div>
     <div class="grid2">
       <div class="panel"><h2>편집 프로그램으로 보내기</h2><p class="tiny dim">캡컷·프리미어에서 더 손보고 싶다면 장면 그림, 음성, 자막(SRT), 장면 시간표를 묶어 드려요.</p>
