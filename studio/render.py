@@ -14,7 +14,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # 창 없이 + 우선순위 '낮음'으로 실행: 영상 만드는 동안에도 다른 프로그램이 먹통이 되지 않게
-NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+# 1.3.46: 우선순위 '낮음'은 다른 프로그램이 조금만 바빠도 영상 작업이 한참 밀려 되돌렸다(먹통 원인은 메모리였고 그건 고침)
+NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+CLIP_THREADS = 2  # 장면·전환 클립 하나가 쓸 스레드 수. pipeline 이 코어 수 ÷ 동시 작업 수로 정한다
 
 
 class RenderError(Exception):
@@ -379,7 +381,7 @@ def _clip_enc(fps, keyframes=None):
     """장면·전환 클립 공통 인코딩. B프레임을 끄고 몸통 시작 프레임을 키프레임으로 두어,
     최종 단계에서 다시 계산 없이 프레임 단위로 정확히 잘라 이어 붙일 수 있게 한다."""
     enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(fps), "-an",
-           "-threads", "2", "-bf", "0"]
+           "-threads", str(CLIP_THREADS), "-bf", "0"]
     ks = sorted({int(k) for k in (keyframes or []) if int(k) > 0})
     if ks:
         enc += ["-force_key_frames", "expr:" + "+".join(f"eq(n,{k})" for k in ks)]
@@ -400,7 +402,7 @@ def scene_clip(src, dst, dur, motion, w, h, fps=30, is_video=False, fill="freeze
         vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={fps}"
         if fill != "loop" and src_d < dur:
             vf += f",tpad=stop_mode=clone:stop_duration={dur - src_d + 0.5:.3f}"
-        run(args + ["-t", f"{dur:.3f}", "-vf", vf] + enc + [dst])
+        run(["-filter_threads", str(CLIP_THREADS)] + args + ["-t", f"{dur:.3f}", "-vf", vf] + enc + [dst])
         return
     frames = max(int(round(dur * fps)), 1)
     prep = Path(workdir or Path(dst).parent) / (Path(dst).stem + "_prep.png")
@@ -410,7 +412,7 @@ def scene_clip(src, dst, dur, motion, w, h, fps=30, is_video=False, fill="freeze
     # 움직임 계산 전에 yuv420p 로 바꾸면 처리할 화소가 절반이라 더 빠르다. 결과 화면은 같다.
     vf = (f"format=yuv420p,loop=loop={frames - 1}:size=1:start=0,setpts=N/{fps}/TB,"
           + (eff + "," if eff else "") + "setsar=1")
-    run(["-filter_threads", "1", "-i", prep, "-vf", vf, "-frames:v", str(frames)] + enc + [dst])
+    run(["-filter_threads", str(CLIP_THREADS), "-i", prep, "-vf", vf, "-frames:v", str(frames)] + enc + [dst])
     try:
         prep.unlink()
     except OSError:
