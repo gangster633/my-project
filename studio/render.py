@@ -329,7 +329,7 @@ MOTIONS = ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down"]
 
 
 # 화면 효과 방식이 바뀌면 올린다 (예전에 만든 장면 클립을 다시 만들게 하는 표시)
-MOTION_VERSION = 2
+MOTION_VERSION = 3  # 3: 전환 구간 경계에 키프레임(이어 붙이기 방식 변경)
 
 
 def _perspective(motion, frames, strength=0.12):
@@ -375,10 +375,22 @@ def prepare_still(src, dst, w, h, vertical_blur, factor=1):
         run(["-i", src, "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1", "-frames:v", "1", dst])
 
 
-def scene_clip(src, dst, dur, motion, w, h, fps=30, is_video=False, fill="freeze", vertical_blur=False, workdir=None, strength=0.12):
-    """장면 하나를 dur 초짜리 무음 mp4 로."""
+def _clip_enc(fps, keyframes=None):
+    """장면·전환 클립 공통 인코딩. B프레임을 끄고 몸통 시작 프레임을 키프레임으로 두어,
+    최종 단계에서 다시 계산 없이 프레임 단위로 정확히 잘라 이어 붙일 수 있게 한다."""
+    enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(fps), "-an",
+           "-threads", "2", "-bf", "0"]
+    ks = sorted({int(k) for k in (keyframes or []) if int(k) > 0})
+    if ks:
+        enc += ["-force_key_frames", "expr:" + "+".join(f"eq(n,{k})" for k in ks)]
+    return enc
+
+
+def scene_clip(src, dst, dur, motion, w, h, fps=30, is_video=False, fill="freeze", vertical_blur=False, workdir=None, strength=0.12,
+               keyframes=None):
+    """장면 하나를 dur 초짜리 무음 mp4 로. keyframes: 키프레임으로 둘 프레임 번호들."""
     # 장면 클립은 여러 개를 동시에 만드므로 하나당 인코딩 스레드를 2개로 묶는다(코어 수보다 훨씬 많은 스레드가 몰려 컴퓨터가 멈추지 않게)
-    enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(fps), "-an", "-threads", "2"]
+    enc = _clip_enc(fps, keyframes)
     if is_video:
         src_d = duration(src)
         args = []
@@ -403,6 +415,31 @@ def scene_clip(src, dst, dur, motion, w, h, fps=30, is_video=False, fill="freeze
         prep.unlink()
     except OSError:
         pass
+
+
+def transition_clip(a, a_start, b, frames, name, dst, fps=30, cwd=None):
+    """앞 클립 a 의 a_start 번째 프레임부터, 뒤 클립 b 의 처음부터 frames 장을 전환 효과로 섞은 짧은 클립."""
+    d = frames / fps
+    name = "fade" if name in (None, "", "cut") else name
+    fc = (f"[0:v]trim=start_frame={a_start}:end_frame={a_start + frames},setpts=PTS-STARTPTS[a];"
+          f"[1:v]trim=end_frame={frames},setpts=PTS-STARTPTS[b];"
+          f"[a][b]xfade=transition={name}:duration={d:.4f}:offset=0,format=yuv420p[v]")
+    run(["-threads", "1", "-i", a, "-threads", "1", "-i", b, "-filter_complex", fc, "-map", "[v]",
+         "-frames:v", str(frames)] + _clip_enc(fps) + [dst], cwd=cwd)
+
+
+def write_join_list(path, parts, fps=30):
+    """parts: [(파일, 시작 프레임, 끝 프레임 또는 None)]. FFmpeg concat 목록으로 쓴다(한 번에 한 파일만 열어 가볍다)."""
+    lines = ["ffconcat version 1.0"]
+    for f, a, b in parts:
+        lines.append(f"file '{f}'")
+        # 소수점 반올림으로 한 프레임이 더 들어오거나 빠지지 않게, 시작은 프레임 시각보다 살짝 뒤(같은 키프레임에서 시작),
+        # 끝은 반 프레임 앞에서 자른다
+        if a:
+            lines.append(f"inpoint {(a + 0.25) / fps:.6f}")
+        if b is not None:
+            lines.append(f"outpoint {(b - 0.5) / fps:.6f}")
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 # ---------------- 자막 ----------------
@@ -580,18 +617,26 @@ def write_srt(path, cues):
 
 def final_render(workdir, clips, scene_times, transitions, narration, out, w, h, fps=30, trans_dur=0.5,
                  ass=None, fontsdir=None, logo=None, logo_cfg=None, bgm=None, bgm_cfg=None, total=None, progress=None,
-                 encoder=None):
+                 encoder=None, joined=None):
     """clips: 장면 클립 상대경로(작업 폴더 기준). scene_times: [(start, end)] 장면 구간.
     transitions[i]: i번째 장면으로 들어오는 전환 이름('cut' 포함). 클립 i 는 앞뒤로 T/2 씩 여유가 있어야 한다(cut 은 0)."""
-    n = len(clips)
+    n = 0 if joined else len(clips)
     args, fc = [], []
-    for c in clips:
+    if joined:
+        # 장면·전환 클립을 미리 프레임 단위로 나눠 두었으므로 목록대로 차례로 읽기만 한다.
+        # (전환 효과를 영상 전체에 걸어 합치던 방식보다 2배 가까이 빠르고 메모리도 적게 쓴다)
+        args += ["-f", "concat", "-safe", "0", "-i", joined]
+        fc.append("[0:v]setpts=N/" + str(fps) + "/TB[vcat]")
+        n = 1
+    for c in ([] if joined else clips):
         # 장면 클립 수십 개를 한꺼번에 여는데, 클립마다 코어 수만큼 해독 스레드를 띄우면 메모리가 몇 GB 로 불어난다.
         # 장면 클립은 한 번에 한 장면씩만 쓰이므로 해독 스레드 1개면 충분하다 (36개 기준 2.1GB → 0.8GB, 속도 같음)
         args += ["-threads", "1", "-i", c]
     vidx = n
     # 영상 이어 붙이기
-    if n == 1:
+    if joined:
+        pass
+    elif n == 1:
         fc.append("[0:v]null[vcat]")
     elif all(t == "cut" for t in transitions[1:]):
         fc.append("".join(f"[{i}:v]" for i in range(n)) + f"concat=n={n}:v=1:a=0[vcat]")
