@@ -891,7 +891,11 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
 
     # CPU 코어 수만큼 동시에 만들 때 가장 빠르다(4코어 측정: 2개씩보다 1.3배)
     # 단, 코어 하나는 다른 프로그램 몫으로 남기고 최대 6개까지 (메모리를 지나치게 잡지 않게)
-    workers = max(1, min(int(cfg.get("render_workers") or max((os.cpu_count() or 2) - 1, 1)), 6))
+    cpus = os.cpu_count() or 2
+    workers = max(1, min(int(cfg.get("render_workers") or max(cpus - 1, 1)), 6))
+    # 1.3.45 에서 클립 하나당 2스레드로 묶었더니 코어가 많은 PC에서는 절반 넘게 놀았다(8코어 16스레드면 12스레드만 씀).
+    # 남는 코어를 동시 작업끼리 나눠 쓴다. 메모리는 최종 합치기가 입력 하나만 열게 바뀌어 걱정 없다.
+    render.CLIP_THREADS = max(2, min(cpus // workers, 8))
     with cf.ThreadPoolExecutor(workers) as ex:
         futs = [ex.submit(make_clip, j) for j in todo]
         try:
