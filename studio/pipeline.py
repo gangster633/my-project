@@ -835,17 +835,24 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
     trans = [_transition(p, k, scenes[i]) for k, (i, _, _) in enumerate(picked)]
     all_cut = all(t == "cut" for t in trans[1:])
     clips, used, todo = [], set(), []
+    # 프레임 단위로 나눈다: 장면 k 는 [F[k], F[k+1]) 프레임. 장면 k 로 들어오는 전환은 D[k] 프레임이고
+    # 경계 앞뒤로 반씩 걸친다. 각 장면 클립 = 들어오는 전환 + 몸통 + 나가는 전환 (+ 여유).
+    n = len(picked)
+    F = [int(round(s * fps)) for _, s, _ in picked] + [int(round(total * fps))]
+    L = [max(F[k + 1] - F[k], 1) for k in range(n)]
+    D = [0] * (n + 1)
+    for k in range(1, n):
+        if not all_cut and trans[k] != "cut":
+            D[k] = max(0, min(int(round(T * fps)), L[k - 1] // 2, L[k] // 2))
+    half = [d // 2 for d in D]
+    body = [max(L[k] - (D[k] - half[k]) - half[k + 1], 1) for k in range(n)]
     ctx.report(message=f"장면 클립 준비 중 (0/{len(picked)})", done=0, total=len(picked) + 1)
     for k, (i, s, e) in enumerate(picked):
         ctx.check()
         sc = scenes[i]
-        pre = 0 if (k == 0 or all_cut) else (T if trans[k] != "cut" else 0.04) / 2
-        post = 0 if (k == len(picked) - 1 or all_cut) else (T if trans[k + 1] != "cut" else 0.04) / 2
-        dur = (e - s) + pre + post
-        if not all_cut and k < len(picked) - 1:
-            # 전환(xfade)은 앞 클립이 전환 끝 지점보다 조금이라도 짧으면 거기서 영상이 끝나 버린다.
-            # 프레임 반올림 오차가 쌓여도 안전하게 뒤에 1초 여유를 둔다(여유분은 전환 뒤라 화면에 안 나온다).
-            dur += 1.0
+        # 영상 파일 장면은 프레임 수가 조금 모자랄 수 있어 뒤에 1초 여유를 둔다(여유분은 화면에 안 나온다)
+        nfr = D[k] + body[k] + D[k + 1] + (fps if k < n - 1 else 0)
+        dur = nfr / fps
         src, is_video = None, False
         if sc.get("video") and (folder / sc["video"]).exists():
             src, is_video = folder / sc["video"], True
@@ -857,14 +864,14 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
                 render.placeholder_image(folder, ph, sc.get("visual") or "", i, W // 2, H // 2, font_rel)
             src = folder / ph
         motion = _motion(p, i, sc)
-        key = hashlib.sha1(json.dumps([str(src), src.stat().st_mtime, round(dur, 3), motion, W, H, fps, is_video,
+        key = hashlib.sha1(json.dumps([str(src), src.stat().st_mtime, nfr, D[k], motion, W, H, fps, is_video,
                                        vcfg.get("fill"), vcfg.get("strength"), shorts, vblur, render.MOTION_VERSION]).encode()).hexdigest()[:12]
         name = f"c{i:03d}_{key}.mp4"
         used.add(name)
         if (cdir / name).exists() and not _clip_ok(cdir / name, dur):
             _try_unlink(cdir / name)  # 이전에 도중에 끊겨 짧게 남은 클립은 버리고 다시 만든다
         if not (cdir / name).exists():  # 바뀐 장면만 다시 만든다
-            todo.append((str(src), name, dur, motion, is_video))
+            todo.append((str(src), name, dur, motion, is_video, D[k]))
         clips.append(f"clips/{name}")
     # 장면 클립은 화면 효과(zoompan)가 한 코어만 쓰므로 여러 개를 동시에 만든다
     made = [len(picked) - len(todo)]
@@ -872,11 +879,11 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
 
     def make_clip(job):
         ctx.check()
-        src, name, dur, motion, is_video = job
+        src, name, dur, motion, is_video, kf = job
         # 임시 이름으로 만든 뒤 다 되면 바꾼다. 도중에 끄면 반쪽 클립이 완성본으로 남아 다음에 재사용되지 않게
         part = cdir / (Path(name).stem + ".part.mp4")
         render.scene_clip(src, str(part), dur, motion, W, H, fps, is_video, vcfg.get("fill", "freeze"),
-                          vertical_blur=vblur, workdir=cdir, strength=float(vcfg.get("strength") or 0.12))
+                          vertical_blur=vblur, workdir=cdir, strength=float(vcfg.get("strength") or 0.12), keyframes=[kf])
         if not _clip_ok(part, dur):
             _try_unlink(part)
             raise render.RenderError(f"{name[1:4].lstrip('0') or '0'}번째 장면 클립이 제대로 만들어지지 않았습니다. 그 장면 그림을 다시 넣어 보세요.")
@@ -899,6 +906,28 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
     for old in cdir.glob("*.mp4"):
         if old.name not in used:
             _try_unlink(old)
+    # 전환 구간만 따로 짧게 만든다(장면 사이 0.5초씩). 나머지는 장면 클립을 그대로 이어 붙인다.
+    tdir = work / "trans"
+    shutil.rmtree(tdir, ignore_errors=True)
+    tdir.mkdir(parents=True, exist_ok=True)
+    tjobs = [k for k in range(1, n) if D[k]]
+    if tjobs:
+        ctx.report(message=f"장면 전환 만드는 중 ({len(tjobs)}곳)")
+
+    def make_trans(k):
+        ctx.check()
+        render.transition_clip(clips[k - 1], D[k - 1] + body[k - 1], clips[k], D[k], trans[k],
+                               f"trans/t{k:03d}.mp4", fps, cwd=work)
+
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for fu in [ex.submit(make_trans, k) for k in tjobs]:
+            fu.result()
+    parts = []
+    for k in range(n):
+        if D[k]:
+            parts.append((f"trans/t{k:03d}.mp4", 0, None))
+        parts.append((clips[k], D[k], D[k] + body[k]))
+    render.write_join_list(work / "join.txt", parts, fps)
     # 소리: 구간 잘라내기
     nar = folder / audio["narration"]
     if shorts:
@@ -968,7 +997,7 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
                         ass=ass, fontsdir="fonts" if ass else None, logo=logo,
                         logo_cfg={"scale": vcfg["logo_scale"], "x": vcfg["logo_x"], "y": vcfg["logo_y"], "opacity": vcfg["logo_opacity"]},
                         bgm=bgm, bgm_cfg={"volume": vcfg["bgm_volume"], "duck": vcfg["bgm_duck"]}, total=total, progress=prog,
-                        encoder=enc_args)
+                        encoder=enc_args, joined="join.txt")
     final = out_dir / f"{stem}.mp4"
     if speed > 1.001:
         ctx.report(message=f"쇼츠 속도 {speed:.2f}배로 맞추는 중")
