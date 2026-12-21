@@ -797,6 +797,8 @@ def _transition(p, i, sc):
 
 def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
     folder = Path(folder)
+    t_all = time.time()
+    tm = {}
     if not p.get("audio"):
         raise ai.AiError("음성을 먼저 만들어 주세요.")
     if not p.get("storyboard"):
@@ -896,6 +898,7 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
     # 1.3.45 에서 클립 하나당 2스레드로 묶었더니 코어가 많은 PC에서는 절반 넘게 놀았다(8코어 16스레드면 12스레드만 씀).
     # 남는 코어를 동시 작업끼리 나눠 쓴다. 메모리는 최종 합치기가 입력 하나만 열게 바뀌어 걱정 없다.
     render.CLIP_THREADS = max(2, min(cpus // workers, 8))
+    t_clip = time.time()
     with cf.ThreadPoolExecutor(workers) as ex:
         futs = [ex.submit(make_clip, j) for j in todo]
         try:
@@ -907,6 +910,8 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
             for fu in futs:
                 fu.cancel()
             raise
+    tm["clips"] = round(time.time() - t_clip)
+    tm["clips_made"] = len(todo)
     for old in cdir.glob("*.mp4"):
         if old.name not in used:
             _try_unlink(old)
@@ -923,9 +928,11 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
         render.transition_clip(clips[k - 1], D[k - 1] + body[k - 1], clips[k], D[k], trans[k],
                                f"trans/t{k:03d}.mp4", fps, cwd=work)
 
+    t_tr = time.time()
     with cf.ThreadPoolExecutor(workers) as ex:
         for fu in [ex.submit(make_trans, k) for k in tjobs]:
             fu.result()
+    tm["trans"] = round(time.time() - t_tr)
     parts = []
     for k in range(n):
         if D[k]:
@@ -1002,6 +1009,7 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
                         logo_cfg={"scale": vcfg["logo_scale"], "x": vcfg["logo_x"], "y": vcfg["logo_y"], "opacity": vcfg["logo_opacity"]},
                         bgm=bgm, bgm_cfg={"volume": vcfg["bgm_volume"], "duck": vcfg["bgm_duck"]}, total=total, progress=prog,
                         encoder=enc_args, joined="join.txt")
+    tm["final"] = round(time.time() - t0)
     final = out_dir / f"{stem}.mp4"
     if speed > 1.001:
         ctx.report(message=f"쇼츠 속도 {speed:.2f}배로 맞추는 중")
@@ -1014,7 +1022,9 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
     shutil.move(str(work / out_tmp), final)
     render.write_srt(out_dir / f"{stem}.srt", cues)
     p["outputs"][stem] = {"file": f"out/{stem}.mp4", "srt": f"out/{stem}.srt", "made": time.strftime("%Y-%m-%d %H:%M"),
-                          "seconds": round(total, 1), "size": final.stat().st_size}
+                          "seconds": round(total, 1), "size": final.stat().st_size,
+                          # 어디서 오래 걸렸는지 보려고 단계별 시간을 남긴다(초)
+                          "timing": dict(tm, total=round(time.time() - t_all), encoder=enc_name, cpus=cpus, workers=workers)}
 
 
 # ---------------- 7. 업로드 준비 ----------------

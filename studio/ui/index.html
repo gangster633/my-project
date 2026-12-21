@@ -817,6 +817,11 @@ function copyAllPrompts() { return copyFrom(promptOf("images")); }
 function copyPrompt(i) { return copyFrom(promptOf("images").then(prompt => { const part = prompt.split(/\n(?=\[장면 )/)[i] || ""; return part.split("\n").slice(1).join("\n").trim(); })); }
 
 // ---------------- 6. 영상 ----------------
+function timingText(o) {
+  const t = o && o.timing; if (!t) return "";
+  const m = x => x >= 60 ? `${Math.floor(x / 60)}분 ${x % 60}초` : `${x}초`;
+  return `<div class="tiny dim" style="margin-top:4px">걸린 시간 ${m(t.total)} — 장면 클립 ${m(t.clips)}(${t.clips_made}개 새로) · 전환 ${m(t.trans)} · 최종 합치기 ${m(t.final)} · ${esc(t.encoder)} · CPU ${t.cpus}개</div>`;
+}
 function viewVideo() {
   const p = state.p, v = p.video, s = p.sub;
   const fonts = state.cfg.fonts;
@@ -873,7 +878,7 @@ function viewVideo() {
       ${langs.map(l => `<button class="ghost" onclick="makeVideo('${l}')">${{ja: "일본어", en: "영어"}[l]} 버전 만들기</button>`).join("")}
       <button onclick="makeVideo('ko')">${out.video ? "영상 다시 만들기" : "영상 만들기"}</button></div>
       ${out.video ? `<video class="player" style="margin-top:12px" controls src="${fileUrl(out.video.file)}"></video>
-        <div class="row tiny dim" style="margin-top:6px">${fmt(out.video.seconds)} · ${(out.video.size / 1e6).toFixed(1)}MB · ${esc(out.video.made)}<span class="grow"></span><a href="${fileUrl(out.video.file, state.p.name + ".mp4")}">MP4 내려받기</a> <a href="${fileUrl(out.video.srt, state.p.name + ".srt")}">SRT 자막</a></div>` : ""}
+        <div class="row tiny dim" style="margin-top:6px">${fmt(out.video.seconds)} · ${(out.video.size / 1e6).toFixed(1)}MB · ${esc(out.video.made)}<span class="grow"></span><a href="${fileUrl(out.video.file, state.p.name + ".mp4")}">MP4 내려받기</a> <a href="${fileUrl(out.video.srt, state.p.name + ".srt")}">SRT 자막</a></div>${timingText(out.video)}` : ""}
       ${langs.filter(l => out["video_" + l]).map(l => `<div class="row tiny" style="margin-top:6px">${{ja: "일본어", en: "영어"}[l]} 버전: <a href="${fileUrl(out["video_" + l].file, state.p.name + "_" + l + ".mp4")}">MP4</a> <a href="${fileUrl(out["video_" + l].srt, state.p.name + "_" + l + ".srt")}">SRT</a></div>`).join("")}
     </div>` + nextBtn("video");
   $("#vd_res").value = v.resolution; $("#vd_eff").value = v.effect; $("#vd_tr").value = v.transition; $("#vd_fill").value = v.fill; $("#vd_fps").value = String(v.fps || 30); $("#sb_pos").value = s.position;
@@ -1002,7 +1007,7 @@ function viewExport() {
             채널 이름 옆 <b>구독 버튼</b>은 유튜브가 자동으로 넣어 줘요. 이미 올린 쇼츠는 유튜브 스튜디오 → 콘텐츠 → Shorts → 쇼츠 → 세부정보 → 관련 동영상에서 고칠 수 있어요.</div></div>
         <button onclick="runStep('shorts',{})">${out.shorts ? "쇼츠 다시 만들기" : "쇼츠 만들기"}</button>
         ${out.shorts ? `<div class="row" style="margin-top:10px;align-items:flex-start"><video controls src="${fileUrl(out.shorts.file)}" style="width:180px;border-radius:10px;background:#000"></video>
-          <div><a href="${fileUrl(out.shorts.file, p.name + "_shorts.mp4")}">쇼츠 MP4</a><br><span class="tiny dim">${fmt(out.shorts.seconds)}</span></div></div>` : ""}</div>
+          <div><a href="${fileUrl(out.shorts.file, p.name + "_shorts.mp4")}">쇼츠 MP4</a><br><span class="tiny dim">${fmt(out.shorts.seconds)}</span>${timingText(out.shorts)}</div></div>` : ""}</div>
     </div>
     <div class="panel"><h2>썸네일</h2>
       <div class="row end"><label class="field grow"><span>썸네일 문구 (줄바꿈 가능)</span><textarea id="th_text" rows="2">${esc((m?.thumb_texts || [])[0] || p.name)}</textarea></label>
