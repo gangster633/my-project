@@ -35,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.47"
+VERSION = "1.3.48"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -174,7 +174,9 @@ def _run_job(pid, step, opts):
             if step == "auto":
                 set_job(message=f"[{STEP_NAMES[s]}] 시작", done=0, total=0)
             _run_step(p, cfg, ctx, folder, s, opts)
-            if s in ("render", "shorts"):
+            # 실패했던 단계를 다시 해서 성공하면 빨간 실패 안내를 지운다 (영상 완성 때도 지운다)
+            le = p.get("last_error") or {}
+            if s in ("render", "shorts") or le.get("step") in (STEP_NAMES.get(s, s), STEP_NAMES.get(step, step)):
                 p.pop("last_error", None)
             if step == "auto" and s == "factcheck":
                 n = pipeline.apply_factcheck(p)  # 자동 제작에서는 제안된 수정을 바로 반영
