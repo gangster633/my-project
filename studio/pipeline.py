@@ -51,7 +51,7 @@ DEFAULT_SUB = {"font_file": "", "font_family": "", "size": 17, "color": "#ffffff
                "highlight_numbers": True, "box": True, "box_color": "#000000", "box_opacity": 0.6, "box_pad": 1.5,
                "outline": 1.5, "outline_color": "#000000", "bold": True, "position": "bottom", "margin": 0.08,
                "angle": 0, "max_chars": 25}
-DEFAULT_VIDEO = {"resolution": "1920x1080", "fps": 30, "effect": "ai", "strength": 0.12, "transition": "ai",
+DEFAULT_VIDEO = {"resolution": "1920x1080", "fps": 30, "effect": "none", "strength": 0.12, "transition": "ai",
                  "trans_dur": 0.5, "subtitles": True, "fill": "freeze", "logo": "", "logo_scale": 0.12, "logo_x": 0.96,
                  "logo_y": 0.04, "logo_opacity": 0.9, "bgm": "", "bgm_volume": 0.22, "bgm_duck": True,
                  "shorts_cta": True, "shorts_cta_text": SHORTS_CTA_TEXT, "shorts_cta_sec": 4,
@@ -773,7 +773,7 @@ def cues_for(sentences, max_chars, t_from=0.0, t_to=None):
 
 
 def _motion(p, i, sc):
-    mode = p["video"].get("effect", "ai")
+    mode = p["video"].get("effect", "none")
     if mode == "none":
         return "still"
     if mode == "kenburns":
@@ -999,6 +999,10 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
         ctx.check()
         frac = min(0.99, sec / max(total, 1))
         left = ""
+        if sec >= total * 0.995:
+            # 다 만든 뒤 파일 앞쪽으로 색인을 옮기는 마무리(faststart)는 진행 표시 없이 몇 분 걸릴 수 있다
+            ctx.report(message=f"최종 영상 마무리 중 (파일 정리, 몇 분 걸릴 수 있어요 · {enc_name})")
+            return
         if frac > 0.03:  # 지금 속도로 남은 시간 어림
             m = int((time.time() - t0) * (1 - frac) / frac / 60 + 0.5)
             left = f", 약 {m}분 남음" if m >= 1 else ", 1분 안에 끝나요"
