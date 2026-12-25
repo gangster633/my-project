@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -75,8 +76,18 @@ def fetch(url, name):
     cached = CACHE / name
     if not cached.exists():
         print("내려받는 중:", url)
-        with urllib.request.urlopen(url, timeout=600) as r, open(cached, "wb") as f:
-            shutil.copyfileobj(r, f)
+        part = cached.with_suffix(cached.suffix + ".part")
+        for attempt in range(5):  # 서버가 잠깐 바쁠 때(503 등) 몇 번 다시 시도
+            try:
+                with urllib.request.urlopen(url, timeout=600) as r, open(part, "wb") as f:
+                    shutil.copyfileobj(r, f)
+                break
+            except OSError as e:
+                if attempt == 4:
+                    raise
+                print(f"  다시 시도 ({attempt + 1}/4): {e}")
+                time.sleep(10 * (attempt + 1))
+        part.replace(cached)
     return cached
 
 
