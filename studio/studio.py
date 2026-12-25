@@ -35,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.50"
+VERSION = "1.3.51"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -700,6 +700,8 @@ class Handler(BaseHTTPRequestHandler):
             for k in ("topic", "source_url", "source_text", "minutes"):
                 if d.get(k):
                     p[k] = d[k]
+            if p.get("topic"):
+                p["topic"] = pipeline.strip_label(p["topic"])
             save_project(p)
             # 로고·배경음은 이전 프로젝트 것을 이어서 쓴다
             prev = cfg.get("last_assets") or {}

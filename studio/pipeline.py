@@ -60,7 +60,19 @@ DEFAULT_VIDEO = {"resolution": "1920x1080", "fps": 30, "effect": "none", "streng
                  "shorts_cta_size": 0.13, "shorts_title_size": 0.08, "shorts_title_color": "#ffffff"}
 
 
+LABEL_RE = re.compile(r"^\s*(?:\[\s*(?:주제|제목|추가\s*요청)\s*\]|(?:주제|제목)\s*[:：])\s*")
+
+
+def strip_label(text):
+    """붙여 넣은 글 맨 앞의 "[주제]" 같은 꼬리표를 뗀다."""
+    t = str(text or "")
+    while (m := LABEL_RE.match(t)) and m.end():
+        t = t[m.end():]
+    return t.strip()
+
+
 def new_project(name, category="경제"):
+    name = strip_label(name)
     pid = time.strftime("%Y%m%d-%H%M%S") + "-" + hashlib.sha1(str(time.time()).encode()).hexdigest()[:4]
     return {
         "id": pid, "name": name or "새 영상", "category": category, "created": time.strftime("%Y-%m-%d %H:%M"),
@@ -964,7 +976,7 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
             badge = vcfg.get("shorts_cta_style", "badge") == "badge" and cta
             scfg.update(position="bottom", size=float(scfg.get("size", 17)) * 1.5, margin=0.30 if badge else 0.26,
                         cta_style="badge" if badge else "big", cta_color=vcfg.get("shorts_cta_color") or "#f07b85")
-            title = ((p.get("meta") or {}).get("shorts") or {}).get("title") or p.get("name", "")
+            title = strip_label(((p.get("meta") or {}).get("shorts") or {}).get("title") or p.get("name", ""))
             tsize = min(max(float(vcfg.get("shorts_title_size") or 0.08), 0.05), 0.12)
             # 글자가 클수록 한 줄에 적게. 3줄을 넘으면 넘치지 않게 글자를 줄인다(제목이 잘리지 않게).
             while True:
