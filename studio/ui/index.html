@@ -1027,7 +1027,7 @@ function viewExport() {
           <div class="grid3" style="margin-top:8px">
             <label class="field"><span>쇼츠 자막 크기 <b id="sh_ss_v">${(p.video.shorts_sub_scale ?? 1.8).toFixed(1)}배</b></span><input type="range" id="sh_ss" min="1.2" max="2.4" step="0.1" value="${p.video.shorts_sub_scale ?? 1.8}" oninput="$('#sh_ss_v').textContent=(+this.value).toFixed(1)+'배'" onchange="saveCta()"></label>
             <label class="field"><span>제목 글꼴</span><select id="sh_tf" onchange="saveCta()">${shortsFontOptions(p.video.shorts_title_font ?? "BlackHanSans-Regular.ttf")}</select></label>
-            <label class="field"><span>자막 글꼴</span><select id="sh_sf" onchange="saveCta()">${shortsFontOptions(p.video.shorts_sub_font ?? "Jua-Regular.ttf")}</select></label>
+            <label class="field"><span>자막 글꼴</span><select id="sh_sf" onchange="saveCta()">${shortsFontOptions(p.video.shorts_sub_font ?? "NanumGothic-ExtraBold.ttf")}</select></label>
           </div>
           <p class="tiny dim" style="margin:4px 0 0">자막 크기는 롱폼 자막의 몇 배인지예요. 크게 할수록 한 줄 글자 수가 자동으로 줄어 화면 밖으로 나가지 않아요. '제목 글자 색'은 띠 없이 글자만 쓸 때 쓰여요. 크기는 화면 폭 대비예요. 안내 문구는 가장 긴 줄이 화면을 넘지 않는 데까지만 커져요. 쇼츠 위쪽 제목은 쇼츠 썸네일(첫 화면)에도 보여요.</p>
           <label class="field" style="margin-top:8px"><span>쇼츠 화면</span><select id="sh_fill" onchange="saveCta()"><option value="crop">꽉 채우기 9:16 (그림 가운데를 잘라 채움)</option><option value="blur" ${p.video.shorts_fill === "blur" ? "selected" : ""}>그림 전체 + 위아래 흐린 배경</option></select></label>

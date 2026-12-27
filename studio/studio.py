@@ -35,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.54"
+VERSION = "1.3.55"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -54,10 +54,10 @@ SETTING_FIELDS = ["text_provider", "claude_model", "claude_effort", "openai_text
                   "default_category", "categories_custom"]
 store_lock = threading.RLock()
 # 썸네일 편집기 글꼴 (모두 SIL Open Font License, 빌드 때 ui/fonts 에 넣는다)
-THUMB_FONTS = [("BlackHanSans-Regular.ttf", "검은고딕 (굵고 강하게)"), ("DoHyeon-Regular.ttf", "도현 (깔끔한 굵은체)"),
+THUMB_FONTS = [("NanumGothic-ExtraBold.ttf", "나눔고딕 엑스트라볼드 (또렷하게, 자막 추천)"), ("BlackHanSans-Regular.ttf", "검은고딕 (굵고 강하게)"), ("DoHyeon-Regular.ttf", "도현 (깔끔한 굵은체)"),
                ("GothicA1-Black.ttf", "고딕 A1 (아주 굵게)"), ("Jua-Regular.ttf", "주아 (둥글고 귀엽게)"),
                ("Gugi-Regular.ttf", "구기 (레트로)"), ("NanumMyeongjo-ExtraBold.ttf", "나눔명조 (신문 헤드라인)"),
-               ("YeonSung-Regular.ttf", "연성 (붓글씨 느낌)"), ("NanumPenScript-Regular.ttf", "나눔손글씨 펜 (손글씨)")]
+               ("YeonSung-Regular.ttf", "연성 (붓글씨 느낌)"), ("NanumPenScript-Regular.ttf", "나눔손글씨 펜 (손글씨)"), ("IBMPlexSansKR-Bold.ttf", "IBM 플렉스 (단정한 굵은체)")]
 
 
 # ---------------- 저장소 ----------------

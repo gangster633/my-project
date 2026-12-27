@@ -24,7 +24,8 @@ PY_URL = f"https://www.python.org/ftp/python/{PY_VERSION}/python-{PY_VERSION}-em
 FFMPEG_URL = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 THUMB_FONT_PATHS = ["ofl/blackhansans/BlackHanSans-Regular.ttf", "ofl/dohyeon/DoHyeon-Regular.ttf", "ofl/gothica1/GothicA1-Black.ttf",
                     "ofl/jua/Jua-Regular.ttf", "ofl/gugi/Gugi-Regular.ttf", "ofl/nanummyeongjo/NanumMyeongjo-ExtraBold.ttf",
-                    "ofl/yeonsung/YeonSung-Regular.ttf", "ofl/nanumpenscript/NanumPenScript-Regular.ttf"]
+                    "ofl/yeonsung/YeonSung-Regular.ttf", "ofl/nanumpenscript/NanumPenScript-Regular.ttf",
+                    "ofl/nanumgothic/NanumGothic-ExtraBold.ttf", "ofl/ibmplexsanskr/IBMPlexSansKR-Bold.ttf"]
 NAME = "AI영상공방"
 
 HERE = Path(__file__).resolve().parent

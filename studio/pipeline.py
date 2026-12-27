@@ -770,7 +770,9 @@ def _ensure_font(p, folder):
 
 
 FONT_DIR = Path(__file__).resolve().parent / "ui" / "fonts"
-SHORTS_FONT_DEFAULTS = {"shorts_title_font": "BlackHanSans-Regular.ttf", "shorts_sub_font": "Jua-Regular.ttf"}
+# 굵기만 다른 같은 이름 글꼴은 고유 이름으로 불러야 굵은 파일이 쓰인다 (이름만 쓰면 다른 글꼴로 바뀜)
+FONT_FAMILY_FIX = {"NanumGothic-ExtraBold.ttf": "NanumGothicExtraBold"}
+SHORTS_FONT_DEFAULTS = {"shorts_title_font": "BlackHanSans-Regular.ttf", "shorts_sub_font": "NanumGothic-ExtraBold.ttf"}
 
 
 def _shorts_sub_scale(vcfg):
@@ -787,6 +789,8 @@ def _bundled_font(name, dst_dir):
     Path(dst_dir).mkdir(parents=True, exist_ok=True)
     if not (Path(dst_dir) / name).exists():
         shutil.copy2(src, Path(dst_dir) / name)
+    if name in FONT_FAMILY_FIX:
+        return FONT_FAMILY_FIX[name]
     try:
         return render.font_family(str(src))
     except Exception:
