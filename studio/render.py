@@ -559,7 +559,7 @@ def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
                            back_c=_ass_color(st.get("box_color", "#000000"), back_alpha), border=3,
                            outline=f"{float(st.get('box_pad', 1.5)) * scale * 6:.1f}")
     lines = [
-        "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}", "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
+        "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}", f"WrapStyle: {int(st.get('wrap_style', 2))}", "ScaledBorderAndShadow: yes", "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, "
         "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
@@ -574,6 +574,22 @@ def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
     base = _ass_color(st.get("color", "#ffffff"))
     if title:
         t = title.replace("{", "(").replace("}", ")").replace("\n", "\\N")
+        banner = st.get("title_banner")
+        if banner:
+            # 크림색 띠: 화면 폭 전체를 덮는 사각형을 제목 뒤에 그린다 (위아래 가는 테두리 포함)
+            fs = int(w * float(st.get("title_size", 0.075)))
+            n = title.count("\n") + 1
+            pad = int(fs * 0.45)
+            top = int(h * 0.09) - pad
+            bh = int(n * fs * 1.0) + 2 * pad
+            edge = max(2, int(h * 0.003))
+            end = _ts(title_end or 3600)
+            shape = "{\\an7\\pos(0,%d)\\bord0\\shad0\\1c%s&\\p1}m 0 0 l %d 0 %d %d 0 %d{\\p0}"
+            lines.append(f"Dialogue: 1,{_ts(0)},{end},Badge,,0,0,0,," + shape % (top, _ass_color(banner), w, w, bh, bh))
+            ec = _ass_color(st.get("title_banner_edge", "#5a3a22"))
+            for y in (top, top + bh - edge):
+                lines.append(f"Dialogue: 1,{_ts(0)},{end},Badge,,0,0,0,," + shape % (y, ec, w, w, edge, edge))
+            t = "{\\bord0\\shad0}" + t
         lines.append(f"Dialogue: 2,{_ts(0)},{_ts(title_end or 3600)},Title,,0,0,0,,{t}")
     if cta and st.get("cta_style") == "badge":
         lines += _badge_lines(cta, st, w, h, font)

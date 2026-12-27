@@ -57,7 +57,8 @@ DEFAULT_VIDEO = {"resolution": "1920x1080", "fps": 30, "effect": "none", "streng
                  "shorts_cta": True, "shorts_cta_text": SHORTS_CTA_TEXT, "shorts_cta_sec": 4,
                  "shorts_cta_style": "badge", "shorts_cta_always": True, "shorts_cta_color": "#f07b85",
                  "shorts_speed": 1.15, "shorts_fill": "crop",
-                 "shorts_cta_size": 0.13, "shorts_title_size": 0.08, "shorts_title_color": "#ffffff"}
+                 "shorts_cta_size": 0.13, "shorts_title_size": 0.08, "shorts_title_color": "#ffffff",
+                 "shorts_title_style": "banner", "shorts_banner_color": "#f3e9d2", "shorts_banner_text": "#8b1e1e", "shorts_sub_style": "cream"}
 
 
 LABEL_RE = re.compile(r"^\s*(?:\[\s*(?:주제|제목|추가\s*요청)\s*\]|(?:주제|제목)\s*[:：])\s*")
@@ -768,12 +769,12 @@ def _ensure_font(p, folder):
     return f"fonts/{simple.name}"
 
 
-def cues_for(sentences, max_chars, t_from=0.0, t_to=None):
+def cues_for(sentences, max_chars, t_from=0.0, t_to=None, slack=6):
     cues = []
     for s in sentences:
         if t_to is not None and (s["end"] <= t_from or s["start"] >= t_to):
             continue
-        chunks = textutil.subtitle_chunks(s["text"], int(max_chars))
+        chunks = textutil.subtitle_chunks(s["text"], int(max_chars), slack)
         total = sum(len(c) for c in chunks) or 1
         t = s["start"]
         span = s["end"] - s["start"]
@@ -959,7 +960,14 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
         shutil.copy2(nar, work / "narration.wav")
     # 자막
     ass = None
-    cues = cues_for(audio["sentences"], scfg.get("max_chars", 25) if not shorts else min(int(scfg.get("max_chars", 25)), 14), t_from, t_to)
+    if shorts:
+        # 쇼츠는 세로 화면이라 폭이 좁고 자막 글자가 1.5배 커진다. 한 줄이 화면 밖으로 나가지 않게
+        # 글자 크기로 한 줄 글자 수를 계산하고, 마지막 짧은 조각을 붙이느라 한도를 넘기지도 않는다.
+        sub_px = float(scfg.get("size", 17)) * 3.2 * (W / 1080) * 1.5
+        per = max(6, min(int(scfg.get("max_chars", 25)), int(W * 0.84 / (sub_px * 0.95))))
+        cues = cues_for(audio["sentences"], per, t_from, t_to, slack=0)
+    else:
+        cues = cues_for(audio["sentences"], scfg.get("max_chars", 25), t_from, t_to)
     cta = None
     if shorts and vcfg.get("shorts_cta", True) and str(vcfg.get("shorts_cta_text", "")).strip():
         sec = min(max(float(vcfg.get("shorts_cta_sec") or 4), 1.0) * speed, max(total - 1, 1.0))
@@ -974,7 +982,7 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
             cues_ass = cues
         if shorts:
             badge = vcfg.get("shorts_cta_style", "badge") == "badge" and cta
-            scfg.update(position="bottom", size=float(scfg.get("size", 17)) * 1.5, margin=0.30 if badge else 0.26,
+            scfg.update(wrap_style=0, position="bottom", size=float(scfg.get("size", 17)) * 1.5, margin=0.30 if badge else 0.26,
                         cta_style="badge" if badge else "big", cta_color=vcfg.get("shorts_cta_color") or "#f07b85")
             title = strip_label(shorts_range(p).get("title") or p.get("name", ""))
             tsize = min(max(float(vcfg.get("shorts_title_size") or 0.08), 0.05), 0.12)
@@ -988,6 +996,14 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
             title = "\n".join(chunks[:4])
             scfg.update(title_size=tsize, title_color=vcfg.get("shorts_title_color") or "#ffffff",
                         cta_size=float(vcfg.get("shorts_cta_size") or 0.13))
+            if vcfg.get("shorts_title_style", "banner") == "banner":
+                # 위쪽 크림색 띠 + 진한 붉은 글자 (사극 쇼츠에서 많이 쓰는 모양)
+                scfg.update(title_banner=vcfg.get("shorts_banner_color") or "#f3e9d2",
+                            title_color=vcfg.get("shorts_banner_text") or "#8b1e1e")
+            if vcfg.get("shorts_sub_style", "cream") == "cream":
+                # 자막도 크림색 상자에 진한 글자
+                scfg.update(box=True, box_color=vcfg.get("shorts_banner_color") or "#f3e9d2", box_opacity=0.95,
+                            color="#2b1d14", accent=vcfg.get("shorts_banner_text") or "#8b1e1e")
         if (fdir := folder / "fonts").exists():
             shutil.copytree(fdir, work / "fonts", dirs_exist_ok=True)
         render.write_ass(work / "subs.ass", cues_ass, scfg, W, H, title=title, title_end=total, cta=cta)

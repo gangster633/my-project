@@ -75,7 +75,7 @@ def char_count(script):
 
 # ---------------- 자막 ----------------
 
-def subtitle_chunks(text, max_chars=25):
+def subtitle_chunks(text, max_chars=25, slack=6):
     """문장을 자막 한 화면 단위로 나눈다. 띄어쓰기 경계에서 자른다."""
     words, chunks, cur = text.split(), [], ""
     for w in words:
@@ -87,7 +87,7 @@ def subtitle_chunks(text, max_chars=25):
     if cur:
         chunks.append(cur)
     # 마지막 조각이 너무 짧으면 앞에 붙인다
-    if len(chunks) >= 2 and len(chunks[-1]) <= 4 and len(chunks[-2]) + len(chunks[-1]) + 1 <= max_chars + 6:
+    if len(chunks) >= 2 and len(chunks[-1]) <= 4 and len(chunks[-2]) + len(chunks[-1]) + 1 <= max_chars + slack:
         last = chunks.pop()
         chunks[-1] += " " + last
     return chunks or [text]
