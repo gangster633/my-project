@@ -537,6 +537,36 @@ def _badge_lines(cta, st, w, h, font):
     return out
 
 
+def _text_width(line, fs):
+    """글자 폭 어림값(픽셀): 한글 1em, 공백 0.3em, 영문·숫자·문장부호 0.55em."""
+    wd = 0.0
+    for ch in line:
+        wd += 0.3 if ch == " " else (0.55 if ord(ch) < 0x1100 else 0.98)
+    return wd * fs
+
+
+def _pill_line(s, e, text, fs, st, w, h, margin_v):
+    """자막 뒤에 긴 타원형(알약 모양) 틀을 그리는 ASS 줄. 글자 아래쪽이 h - margin_v 에 온다."""
+    rows = [r for r in text.split("\n") if r.strip()] or [text]
+    tw = max(_text_width(r, fs) for r in rows)
+    padx, pady = fs * 0.75, fs * 0.28
+    bw = min(tw + 2 * padx, w * 0.96)
+    bh = len(rows) * fs * 1.18 + 2 * pady
+    x0 = (w - bw) / 2
+    y0 = h - margin_v + pady * 0.9 - bh
+    r = min(bh / 2, bw / 2)
+    c = 0.552 * r
+    path = (f"m {r:.0f} 0 l {bw - r:.0f} 0 b {bw - r + c:.0f} 0 {bw:.0f} {r - c:.0f} {bw:.0f} {r:.0f} "
+            f"b {bw:.0f} {r + c:.0f} {bw - r + c:.0f} {bh:.0f} {bw - r:.0f} {bh:.0f} l {r:.0f} {bh:.0f} "
+            f"b {r - c:.0f} {bh:.0f} 0 {r + c:.0f} 0 {r:.0f} b 0 {r - c:.0f} {r - c:.0f} 0 {r:.0f} 0")
+    alpha = int(255 * (1 - float(st.get("box_opacity", 0.6))))
+    fill = _ass_color(st.get("box_color", "#000000"))
+    edge = _ass_color(st.get("box_edge", "#5a3a22"))
+    tags = (f"{{\\an7\\pos({x0:.0f},{y0:.0f})\\bord{max(2, w * 0.003):.1f}\\shad0\\1c{fill}&\\3c{edge}&"
+            f"\\1a&H{alpha:02X}&\\p1}}")
+    return f"Dialogue: 0,{_ts(s)},{_ts(e)},Badge,,0,0,0,,{tags}{path}{{\\p0}}"
+
+
 def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
     """cues: [(start, end, text)]. st: 자막 스타일 설정. title: 쇼츠 위쪽에 고정할 제목.
     cta: (문구, 시작, 끝) 쇼츠 끝에 화면 가운데 아래쪽에 띄우는 안내 문구."""
@@ -565,7 +595,7 @@ def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
         "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         f"Style: Text,{font},{text_style}",
         f"Style: Box,{font},{box_style}",
-        f"Style: Title,{font},{int(w * float(st.get('title_size', 0.075)))},{_ass_color(st.get('title_color', '#ffffff'))},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,{w * 0.01:.1f},{w * 0.004:.1f},8,{int(w * 0.06)},{int(w * 0.06)},{int(h * 0.09)},1",
+        f"Style: Title,{st.get('title_font') or font},{int(w * float(st.get('title_size', 0.075)))},{_ass_color(st.get('title_color', '#ffffff'))},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,{w * 0.01:.1f},{w * 0.004:.1f},8,{int(w * 0.06)},{int(w * 0.06)},{int(h * 0.09)},1",
         f"Style: Badge,{font},{int(w * 0.05)},&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1",
         f"Style: Cta,{font},{_cta_size(cta, w, st)},&H0000E6FF,&H000000FF,&H40000000,&H40000000,-1,0,0,0,100,{_cta_scale_y(cta, st)},0,0,3,{w * 0.03:.1f},0,5,0,0,0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -598,7 +628,9 @@ def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
         lines.append(f"Dialogue: 3,{_ts(cta[1])},{_ts(cta[2])},Cta,,0,0,0,,{{\\pos({w // 2},{int(h * 0.5)})\\fad(350,0)}}{t}")
     for s, e, text in cues:
         t = text.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", "\\N")
-        if box:
+        if box and st.get("box_shape") == "pill" and pos == "bottom":
+            lines.append(_pill_line(s, e, text, size, st, w, h, margin_v))
+        elif box:
             lines.append(f"Dialogue: 0,{_ts(s)},{_ts(e)},Box,,0,0,0,,{t}")
         if st.get("highlight_numbers", True):
             t = re.sub(r"(\d[\d,.]*\s?(?:%|퍼센트|[만억조천]?\s?원|주|년|배|명|개|위)?)", lambda m: "{\\c" + accent + "}" + m.group(1) + "{\\c" + base + "}", t)

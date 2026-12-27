@@ -769,6 +769,30 @@ def _ensure_font(p, folder):
     return f"fonts/{simple.name}"
 
 
+FONT_DIR = Path(__file__).resolve().parent / "ui" / "fonts"
+SHORTS_FONT_DEFAULTS = {"shorts_title_font": "BlackHanSans-Regular.ttf", "shorts_sub_font": "Jua-Regular.ttf"}
+
+
+def _shorts_sub_scale(vcfg):
+    """쇼츠 자막은 롱폼 자막 크기의 몇 배로 (기본 1.8배)."""
+    return min(max(float(vcfg.get("shorts_sub_scale") or 1.8), 1.2), 2.4)
+
+
+def _bundled_font(name, dst_dir):
+    """프로그램에 들어 있는 글꼴 파일을 dst_dir 에 복사하고 글꼴 이름을 돌려준다. 없거나 '' 이면 None."""
+    name = Path(str(name or "")).name
+    src = FONT_DIR / name
+    if not name or not src.exists():
+        return None
+    Path(dst_dir).mkdir(parents=True, exist_ok=True)
+    if not (Path(dst_dir) / name).exists():
+        shutil.copy2(src, Path(dst_dir) / name)
+    try:
+        return render.font_family(str(src))
+    except Exception:
+        return None
+
+
 def cues_for(sentences, max_chars, t_from=0.0, t_to=None, slack=6):
     cues = []
     for s in sentences:
@@ -963,7 +987,7 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
     if shorts:
         # 쇼츠는 세로 화면이라 폭이 좁고 자막 글자가 1.5배 커진다. 한 줄이 화면 밖으로 나가지 않게
         # 글자 크기로 한 줄 글자 수를 계산하고, 마지막 짧은 조각을 붙이느라 한도를 넘기지도 않는다.
-        sub_px = float(scfg.get("size", 17)) * 3.2 * (W / 1080) * 1.5
+        sub_px = float(scfg.get("size", 17)) * 3.2 * (W / 1080) * _shorts_sub_scale(vcfg)
         per = max(6, min(int(scfg.get("max_chars", 25)), int(W * 0.84 / (sub_px * 0.95))))
         cues = cues_for(audio["sentences"], per, t_from, t_to, slack=0)
     else:
@@ -982,7 +1006,7 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
             cues_ass = cues
         if shorts:
             badge = vcfg.get("shorts_cta_style", "badge") == "badge" and cta
-            scfg.update(wrap_style=0, position="bottom", size=float(scfg.get("size", 17)) * 1.5, margin=0.30 if badge else 0.26,
+            scfg.update(wrap_style=0, position="bottom", size=float(scfg.get("size", 17)) * _shorts_sub_scale(vcfg), margin=0.30 if badge else 0.26,
                         cta_style="badge" if badge else "big", cta_color=vcfg.get("shorts_cta_color") or "#f07b85")
             title = strip_label(shorts_range(p).get("title") or p.get("name", ""))
             tsize = min(max(float(vcfg.get("shorts_title_size") or 0.08), 0.05), 0.12)
@@ -1002,10 +1026,16 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
                             title_color=vcfg.get("shorts_banner_text") or "#8b1e1e")
             if vcfg.get("shorts_sub_style", "cream") == "cream":
                 # 자막도 크림색 상자에 진한 글자
-                scfg.update(box=True, box_color=vcfg.get("shorts_banner_color") or "#f3e9d2", box_opacity=0.95,
+                scfg.update(box=True, box_shape="pill", box_color=vcfg.get("shorts_banner_color") or "#f3e9d2", box_opacity=0.95,
                             color="#2b1d14", accent=vcfg.get("shorts_banner_text") or "#8b1e1e")
         if (fdir := folder / "fonts").exists():
             shutil.copytree(fdir, work / "fonts", dirs_exist_ok=True)
+        if shorts:
+            # 쇼츠 전용 글꼴(제목·자막). 프로그램에 들어 있는 글꼴을 작업 폴더에 넣고 이름으로 쓴다.
+            for key, style_key in (("shorts_title_font", "title_font"), ("shorts_sub_font", "font_family")):
+                fam = _bundled_font(vcfg.get(key, SHORTS_FONT_DEFAULTS[key]), work / "fonts")
+                if fam:
+                    scfg[style_key] = fam
         render.write_ass(work / "subs.ass", cues_ass, scfg, W, H, title=title, title_end=total, cta=cta)
         ass = "subs.ass"
     logo = bgm = None
