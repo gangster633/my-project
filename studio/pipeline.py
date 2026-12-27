@@ -1100,6 +1100,38 @@ def full_description(p):
     return desc
 
 
+def thumbcopy_prompt(p):
+    title = ((p.get("meta") or {}).get("titles") or [""])[0] or p.get("name", "")
+    return prompts.build_thumbcopy(p.get("script") or "", title)
+
+
+def set_thumbcopy(p, text):
+    data = prompts.extract_json(text) if isinstance(text, str) else text
+    items = data.get("thumbs") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise ValueError("썸네일 문구 JSON 모양이 아니에요. AI의 답 전체를 넣어 주세요.")
+    out = []
+    for it in items:
+        if isinstance(it, str):
+            it = {"text": it}
+        if not isinstance(it, dict):
+            continue
+        t = str(it.get("text") or "").replace("\\n", "\n").strip()
+        if prompts.is_placeholder(t):
+            continue
+        out.append({"text": t, "type": str(it.get("type") or "").strip(), "why": str(it.get("why") or "").strip()})
+    if not out:
+        raise ValueError("문구가 비어 있어요. 지시문이 아니라 AI의 답을 넣어 주세요.")
+    p["thumb_hooks"] = out[:12]
+
+
+def run_thumbcopy(p, cfg, ctx):
+    if not (p.get("script") or "").strip():
+        raise ValueError("대본이 있어야 썸네일 문구를 만들 수 있어요.")
+    ctx.report(message="후킹 썸네일 문구 만드는 중", done=0, total=1)
+    set_thumbcopy(p, ai.generate_text(cfg, thumbcopy_prompt(p), schema=prompts.THUMBCOPY_SCHEMA, max_tokens=4000))
+
+
 def run_thumbs(p, cfg, ctx, folder, scene=0, text=None):
     folder = Path(folder)
     scenes = (p.get("storyboard") or {}).get("scenes") or []

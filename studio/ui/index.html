@@ -1015,6 +1015,9 @@ function viewExport() {
         <button onclick="runStep('thumbs',{text:$('#th_text').value,scene:+$('#th_scene').value})">썸네일 3종 만들기</button>
         <button class="ghost" onclick="openThumbEditor()">직접 꾸미기 (글자 크기·위치·색)</button></div>
       ${m?.thumb_texts?.length ? `<div class="row tiny" style="margin-top:6px">AI 추천 문구: ${m.thumb_texts.map(t => `<button class="link sm" onclick="$('#th_text').value=this.textContent">${esc(t)}</button>`).join("")}</div>` : ""}
+      <div class="notice" style="margin-top:10px"><div class="row"><b class="grow">후킹 문구 만들기</b>${aiButton("thumbcopy", p.thumb_hooks?.length ? "다시 만들기" : "후킹 문구 10개 만들기", {}, "sm")}</div>
+        <p class="tiny dim" style="margin:4px 0 0">대본에서 가장 센 숫자·반전·비밀을 뽑아 짧게 찌르는 문구를 만들어요. 누르면 위 칸에 들어가요.</p>
+        ${p.thumb_hooks?.length ? `<div class="hooks" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px">${p.thumb_hooks.map(h => `<button class="ghost" style="text-align:left;white-space:pre-line;height:auto;padding:8px" title="${esc(h.why || "")}" onclick="$('#th_text').value=${esc(JSON.stringify(h.text))}"><b style="font-size:16px">${esc(h.text)}</b><br><span class="tiny dim">${esc(h.type || "")}${h.why ? " · " + esc(h.why) : ""}</span></button>`).join("")}</div>` : ""}</div>
       ${out.thumbs ? `<div class="cards" style="margin-top:12px">${out.thumbs.map((t, i) => `<a class="card" href="${fileUrl(t, p.name + "_썸네일" + (i + 1) + ".jpg")}"><div class="th" style="background-image:url('${fileUrl(t)}')"></div><div class="bd tiny">내려받기</div></a>`).join("")}</div>` : ""}
     </div>
     <div class="panel"><div class="row"><h2 class="grow" style="margin:0">제목 · 설명 · 태그</h2>${aiButton("meta", m ? "다시 만들기" : "업로드 정보 만들기")}</div>

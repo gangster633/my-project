@@ -35,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.51"
+VERSION = "1.3.52"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -144,7 +144,7 @@ def set_job(**kw):
 
 
 STEP_NAMES = {"script": "대본", "factcheck": "사실 대조", "translate": "번역", "voice": "음성", "storyboard": "스토리보드",
-              "images": "이미지", "render": "영상", "shorts": "쇼츠", "thumbs": "썸네일", "meta": "업로드 정보",
+              "images": "이미지", "render": "영상", "shorts": "쇼츠", "thumbs": "썸네일", "thumbcopy": "썸네일 문구", "meta": "업로드 정보",
               "auto": "원클릭 자동 제작", "package": "편집용 묶음", "style_examples": "화풍 예시 그림"}
 
 
@@ -223,6 +223,8 @@ def _run_step(p, cfg, ctx, folder, s, opts):
         pipeline.run_render(p, cfg, ctx, folder, shorts=True)
     elif s == "thumbs":
         pipeline.run_thumbs(p, cfg, ctx, folder, int(opts.get("scene") or 0), opts.get("text"))
+    elif s == "thumbcopy":
+        pipeline.run_thumbcopy(p, cfg, ctx)
     elif s == "meta":
         if cfg.get("text_provider") == "manual" and opts.get("auto"):
             return
@@ -375,6 +377,8 @@ def prompt_for(p, step, cfg):
         return pipeline.storyboard_prompt(p)
     elif step == "meta":
         return pipeline.meta_prompt(p)
+    elif step == "thumbcopy":
+        return pipeline.thumbcopy_prompt(p)
     elif step == "images":
         return pipeline.all_prompts_text(p)
     elif step == "helper_intro":
@@ -783,6 +787,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif step == "meta":
                     pipeline.set_meta(p, text)
                     summary = f"제목 후보 {len(p['meta']['titles'])}개, 태그 {len(p['meta']['tags'])}개를 넣었어요"
+                elif step == "thumbcopy":
+                    pipeline.set_thumbcopy(p, text)
+                    summary = f"후킹 썸네일 문구 {len(p['thumb_hooks'])}개를 넣었어요"
                 else:
                     raise ValueError("알 수 없는 단계")
                 save_project(p)
