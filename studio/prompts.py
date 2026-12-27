@@ -356,7 +356,7 @@ def build_meta(script, sentences, chapters):
 - thumb_texts: 썸네일에 크게 넣을 짧은 문구 3개 (각 12자 이내). 제목을 줄인 말 말고, 숫자·반전·금기·질문 가운데 하나로 클릭하고 싶게 (예: 물개 하나에 집 한 채)
 - pinned_comment: 시청자 참여를 부르는 고정 댓글 한 개
 - shorts_comment: 쇼츠에 고정할 댓글. 쇼츠가 끊긴 뒤의 이야기가 궁금해지게 2~3줄(답은 말하지 말 것), 마지막 줄은 정확히 "{SHORTS_LINK_LINE}"
-- shorts: 쇼츠로 잘라 쓸 가장 강한 연속 구간(아래 문장 번호 first~last, 낭독 35~45초 분량, 답을 다 말하지 말고 궁금증이 남는 곳에서 끊기)과 쇼츠 제목
+- shorts: 쇼츠로 잘라 쓸 연속 구간(아래 문장 번호 first~last, 낭독 35~45초 분량)과 쇼츠 제목. 도입부가 아니라 영상 전체에서 가장 극적인 장면(돈·목숨·비밀·반전이 터지는 곳)을 고르고, 첫 문장만 들어도 상황이 잡히게, 답이 나오기 직전에서 끊는다. 구독 부탁 문장은 넣지 않는다
 
 챕터(참고): {', '.join(chapters) or '없음'}
 
@@ -404,10 +404,50 @@ JSON 한 개만 출력: {{"thumbs": [{{"text": "...", "type": "숫자", "why": "
 {body}"""
 
 
+SHORTSPICK_SCHEMA = {
+    "type": "object",
+    "properties": {"picks": {"type": "array", "items": {"type": "object", "properties": {
+        "first": {"type": "integer"}, "last": {"type": "integer"}, "title": {"type": "string"},
+        "hook": {"type": "string"}, "cliff": {"type": "string"}, "comment": {"type": "string"}},
+        "required": ["first", "last", "title", "hook", "cliff", "comment"], "additionalProperties": False}}},
+    "required": ["picks"],
+    "additionalProperties": False,
+}
+
+
+def build_shortspick(rows, lo=35, hi=45):
+    """rows: [(번호, 문장, 초 또는 None)]"""
+    timed = any(r[2] is not None for r in rows)
+    numbered = "\n".join(f"{i}: {t}" + (f" ({sec:.1f}초)" if sec is not None else "") for i, t, sec in rows)
+    length = f"쇼츠 길이 기준으로 {lo}~{hi}초. 문장 끝 괄호의 초를 더해서 맞춘다" if timed else f"낭독 {lo}~{hi}초(공백 빼고 약 {lo * 5}~{hi * 5}자)"
+    return f"""너는 조회수 높은 유튜브 쇼츠 편집자다. 아래 롱폼 대본 전체에서 쇼츠로 잘라 쓸 가장 강한 연속 구간 3개를 골라라.
+시청자는 55세 이상 남성이다. 쇼츠를 넘기다 첫 2초에 멈추고, 끝나면 롱폼을 보러 오게 만드는 것이 목표다.
+
+고르는 기준 (중요한 순서)
+1. 영상 전체에서 가장 극적인 장면: 돈·목숨·비밀·배신·반전·금기가 터지는 곳. 도입부나 요약은 피한다.
+2. 첫 문장이 바로 긴장을 만든다: 앞 내용을 몰라도 누가 무엇을 하는지 잡히는 문장으로 시작한다. "하지만", "이렇게" 같은 말로 시작하거나 앞 내용을 가리키는 문장에서 시작하지 않는다.
+3. 장면이 그려진다: 인물, 대사, 소리가 있는 구간이 설명만 있는 구간보다 낫다.
+4. 답이 나오기 직전에서 끊는다: 마지막 문장이 궁금증을 남겨야 한다. 결말이나 정답을 말한 문장은 넣지 않는다.
+5. 구독·좋아요 부탁, 챕터 넘김 말, "지난번 영상" 같은 문장은 넣지 않는다.
+
+규칙
+- 길이: {length}.
+- first~last 는 아래 문장 번호이고 연속이어야 한다. 3개 후보는 서로 겹치지 않게, 가장 센 것부터.
+- title: 쇼츠 화면 위에 띄울 제목. 25자 이내, 결말은 말하지 말고 궁금하게. 내용과 맞게(낚시 금지).
+- hook: 첫 문장이 왜 멈추게 하는지 한 줄. cliff: 끊는 곳이 왜 궁금한지 한 줄.
+- comment: 쇼츠 고정 댓글 2~3줄(답은 말하지 말 것). 마지막 줄은 정확히 "{SHORTS_LINK_LINE}"
+- 성적인 내용은 암시만 한다.
+
+JSON 한 개만 출력: {{"picks": [{{"first": 0, "last": 0, "title": "...", "hook": "...", "cliff": "...", "comment": "..."}}]}}
+
+[문장]
+{numbered}"""
+
+
 # ---------------- 공통: 붙여 넣은 답 검사 ----------------
 
 PLACEHOLDERS = {"", "...", "…", "..", "string", "<...>"}
-PROMPT_MARKERS = ("JSON 한 개만 출력", "대본 본문만 출력하라", "후킹 문구 10개를 만들어라")
+PROMPT_MARKERS = ("JSON 한 개만 출력", "대본 본문만 출력하라", "후킹 문구 10개를 만들어라", "가장 강한 연속 구간 3개를 골라라")
 
 
 def is_prompt_echo(text, prompt):

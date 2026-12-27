@@ -35,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.52"
+VERSION = "1.3.53"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -144,7 +144,7 @@ def set_job(**kw):
 
 
 STEP_NAMES = {"script": "대본", "factcheck": "사실 대조", "translate": "번역", "voice": "음성", "storyboard": "스토리보드",
-              "images": "이미지", "render": "영상", "shorts": "쇼츠", "thumbs": "썸네일", "thumbcopy": "썸네일 문구", "meta": "업로드 정보",
+              "images": "이미지", "render": "영상", "shorts": "쇼츠", "thumbs": "썸네일", "thumbcopy": "썸네일 문구", "shortspick": "쇼츠 구간 고르기", "meta": "업로드 정보",
               "auto": "원클릭 자동 제작", "package": "편집용 묶음", "style_examples": "화풍 예시 그림"}
 
 
@@ -225,6 +225,8 @@ def _run_step(p, cfg, ctx, folder, s, opts):
         pipeline.run_thumbs(p, cfg, ctx, folder, int(opts.get("scene") or 0), opts.get("text"))
     elif s == "thumbcopy":
         pipeline.run_thumbcopy(p, cfg, ctx)
+    elif s == "shortspick":
+        pipeline.run_shortspick(p, cfg, ctx)
     elif s == "meta":
         if cfg.get("text_provider") == "manual" and opts.get("auto"):
             return
@@ -379,6 +381,8 @@ def prompt_for(p, step, cfg):
         return pipeline.meta_prompt(p)
     elif step == "thumbcopy":
         return pipeline.thumbcopy_prompt(p)
+    elif step == "shortspick":
+        return pipeline.shortspick_prompt(p)
     elif step == "images":
         return pipeline.all_prompts_text(p)
     elif step == "helper_intro":
@@ -523,8 +527,8 @@ class Handler(BaseHTTPRequestHandler):
                                              "scene_times": pipeline.scene_times(p) if p.get("audio") and p.get("storyboard") else [],
                                              "chapters": [[pipeline.fmt_time(t), n] for t, n in pipeline.chapters(p)],
                                              "description": pipeline.full_description(p),
-                                             "shorts_comment": prompts.fix_shorts_comment((p.get("meta") or {}).get("shorts_comment"),
-                                                                                          ((p.get("meta") or {}).get("shorts") or {}).get("title", "")) if p.get("meta") else ""})
+                                             "shorts_comment": (p.get("shorts_choice") or {}).get("comment") or (prompts.fix_shorts_comment((p.get("meta") or {}).get("shorts_comment"),
+                                                                                          ((p.get("meta") or {}).get("shorts") or {}).get("title", "")) if p.get("meta") else "")})
         if path == "/api/helper":
             with helper_lock:
                 h = dict(helper, added=list(helper["added"][-30:]))
@@ -787,6 +791,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif step == "meta":
                     pipeline.set_meta(p, text)
                     summary = f"제목 후보 {len(p['meta']['titles'])}개, 태그 {len(p['meta']['tags'])}개를 넣었어요"
+                elif step == "shortspick":
+                    pipeline.set_shortspick(p, text)
+                    summary = f"쇼츠 후보 {len(p['shorts_picks'])}개를 골랐어요. 1번이 쇼츠 구간으로 정해졌어요"
                 elif step == "thumbcopy":
                     pipeline.set_thumbcopy(p, text)
                     summary = f"후킹 썸네일 문구 {len(p['thumb_hooks'])}개를 넣었어요"

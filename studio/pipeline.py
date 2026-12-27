@@ -827,7 +827,7 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
     # 쇼츠는 다 만든 뒤 speed 배로 빠르게 한다(목소리 높이는 그대로). 그래서 원래 시간으로는 더 긴 구간을 쓸 수 있다.
     speed = min(max(float(vcfg.get("shorts_speed") or 1.0), 1.0), 1.5) if shorts else 1.0
     if shorts:
-        rng = (p.get("meta") or {}).get("shorts") or {}
+        rng = shorts_range(p)
         sents = audio["sentences"]
         if lang == "ko" and "first" in rng:
             a, b = max(0, int(rng["first"])), min(len(sents) - 1, int(rng["last"]))
@@ -976,7 +976,7 @@ def run_render(p, cfg, ctx, folder, lang="ko", shorts=False):
             badge = vcfg.get("shorts_cta_style", "badge") == "badge" and cta
             scfg.update(position="bottom", size=float(scfg.get("size", 17)) * 1.5, margin=0.30 if badge else 0.26,
                         cta_style="badge" if badge else "big", cta_color=vcfg.get("shorts_cta_color") or "#f07b85")
-            title = strip_label(((p.get("meta") or {}).get("shorts") or {}).get("title") or p.get("name", ""))
+            title = strip_label(shorts_range(p).get("title") or p.get("name", ""))
             tsize = min(max(float(vcfg.get("shorts_title_size") or 0.08), 0.05), 0.12)
             # 글자가 클수록 한 줄에 적게. 3줄을 넘으면 넘치지 않게 글자를 줄인다(제목이 잘리지 않게).
             while True:
@@ -1130,6 +1130,65 @@ def run_thumbcopy(p, cfg, ctx):
         raise ValueError("대본이 있어야 썸네일 문구를 만들 수 있어요.")
     ctx.report(message="후킹 썸네일 문구 만드는 중", done=0, total=1)
     set_thumbcopy(p, ai.generate_text(cfg, thumbcopy_prompt(p), schema=prompts.THUMBCOPY_SCHEMA, max_tokens=4000))
+
+
+def shorts_range(p):
+    """쇼츠에 쓸 구간: 사용자가 고른 후보가 먼저, 없으면 업로드 정보의 추천."""
+    return p.get("shorts_choice") or (p.get("meta") or {}).get("shorts") or {}
+
+
+def _shorts_rows(p):
+    if p.get("audio"):
+        speed = min(max(float((p.get("video") or {}).get("shorts_speed") or 1.0), 1.0), 1.5)
+        return [(i, s["text"], (s["end"] - s["start"]) / speed) for i, s in enumerate(p["audio"]["sentences"])]
+    return [(i, s["text"], None) for i, s in enumerate(textutil.split_sentences(p.get("script") or ""))]
+
+
+def shortspick_prompt(p):
+    return prompts.build_shortspick(_shorts_rows(p))
+
+
+def _span_seconds(rows, a, b):
+    secs = [r[2] for r in rows[a:b + 1]]
+    if any(x is None for x in secs):
+        return round(sum(len(r[1].replace(" ", "")) for r in rows[a:b + 1]) / 5.5, 1)
+    return round(sum(secs), 1)
+
+
+def set_shortspick(p, text):
+    data = prompts.extract_json(text) if isinstance(text, str) else text
+    items = data.get("picks") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise ValueError("쇼츠 구간 JSON 모양이 아니에요. AI의 답 전체를 넣어 주세요.")
+    rows = _shorts_rows(p)
+    n = len(rows)
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        try:
+            a, b = int(it.get("first")), int(it.get("last"))
+        except (TypeError, ValueError):
+            continue
+        a, b = max(0, min(a, n - 1)), max(0, min(b, n - 1))
+        if b < a:
+            a, b = b, a
+        title = strip_label(str(it.get("title") or "").strip())
+        out.append({"first": a, "last": b, "title": title, "hook": str(it.get("hook") or "").strip(),
+                    "cliff": str(it.get("cliff") or "").strip(), "seconds": _span_seconds(rows, a, b),
+                    "comment": prompts.fix_shorts_comment(it.get("comment"), title),
+                    "text": " ".join(r[1] for r in rows[a:b + 1])})
+    if not out:
+        raise ValueError("쇼츠 후보가 비어 있어요. 지시문이 아니라 AI의 답을 넣어 주세요.")
+    p["shorts_picks"] = out[:5]
+    p["shorts_choice"] = {k: out[0][k] for k in ("first", "last", "title", "comment")}
+
+
+def run_shortspick(p, cfg, ctx):
+    if not (p.get("script") or "").strip():
+        raise ValueError("대본이 있어야 쇼츠 구간을 고를 수 있어요.")
+    ctx.report(message="쇼츠로 쓸 가장 강한 장면 고르는 중", done=0, total=1)
+    set_shortspick(p, ai.generate_text(cfg, shortspick_prompt(p), schema=prompts.SHORTSPICK_SCHEMA, max_tokens=8000))
 
 
 def run_thumbs(p, cfg, ctx, folder, scene=0, text=None):
