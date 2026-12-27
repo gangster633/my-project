@@ -41,6 +41,7 @@
 - 검사: studio 폴더에서 textutil.char_count, textutil.check_script, split_sentences로 길이·금지어 확인.
 
 ## 스토리보드 규칙
+- 그림은 만화(웹툰)가 아니라 사실적으로. 프로그램 화풍은 "시네마틱 실사"(cinematic). prompt도 실제 장면처럼 구체적으로 쓰되 촬영 용어는 쓰지 않는다.
 - character 는 "".
 - 조선·고려 어른 남자는 상투와 수염: prompt에 "topknot and beard".
 - 사람이 나오면 prompt에 man/men/woman/officials 같은 사람 단어를 넣는다(inspector, workmen, overseer 만으로는 감지 안 됨). 사람 없는 장면은 prompt 끝에 "no people".
