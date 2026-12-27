@@ -62,6 +62,6 @@
 
 ## 프로그램 수정
 - studio/ 에서 고치고 studio.py 의 VERSION 을 올린 뒤 python3 studio/build_windows.py 로 윈도우 zip을 만들어 보낸다.
-- 전체 zip(약 107MB)은 받기 느리다. 바뀐 app 파일(*.py, ui/index.html, 새 글꼴)만 담은 'AI영상공방-<버전>-업데이트.zip'(폴더 구조 AI영상공방/app/...)을 먼저 보내고, 전체 zip은 필요할 때만.
+- 사용자는 덮어쓰기를 하지 않는다. 늘 전체 윈도우 zip을 보낸다(업데이트용 작은 zip은 만들지 않는다). 받기가 느리면 GitHub Actions 빌드 결과물 주소를 함께 알려 준다.
 - studio/인수인계.md 에 버전별 기록을 남긴다.
 - 그림: Gemini 무료 한도가 자주 바뀐다(자동 모드만 가능). 막히면 도우미의 그림 사이트를 ChatGPT로 바꿔 이어 받는다.
