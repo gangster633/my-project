@@ -776,8 +776,11 @@ SHORTS_FONT_DEFAULTS = {"shorts_title_font": "BlackHanSans-Regular.ttf", "shorts
 
 
 def _shorts_sub_scale(vcfg):
-    """쇼츠 자막은 롱폼 자막 크기의 몇 배로 (기본 1.8배)."""
-    return min(max(float(vcfg.get("shorts_sub_scale") or 1.8), 1.2), 2.4)
+    """쇼츠 자막은 롱폼 자막 크기의 몇 배로 (기본 1.45배)."""
+    v = float(vcfg.get("shorts_sub_scale") or 1.45)
+    if abs(v - 1.8) < 1e-6:  # 1.3.54~55 기본값으로 저장된 값은 새 기본값(20% 작게)으로
+        v = 1.45
+    return min(max(v, 1.0), 2.4)
 
 
 def _bundled_font(name, dst_dir):

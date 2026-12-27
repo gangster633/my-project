@@ -1025,7 +1025,7 @@ function viewExport() {
             <label class="field"><span>쇼츠 자막 모양</span><select id="sh_sst" onchange="saveCta()"><option value="cream">크림색 상자 + 진한 글자</option><option value="same" ${p.video.shorts_sub_style === "same" ? "selected" : ""}>롱폼 자막과 같게</option></select></label>
           </div>
           <div class="grid3" style="margin-top:8px">
-            <label class="field"><span>쇼츠 자막 크기 <b id="sh_ss_v">${(p.video.shorts_sub_scale ?? 1.8).toFixed(1)}배</b></span><input type="range" id="sh_ss" min="1.2" max="2.4" step="0.1" value="${p.video.shorts_sub_scale ?? 1.8}" oninput="$('#sh_ss_v').textContent=(+this.value).toFixed(1)+'배'" onchange="saveCta()"></label>
+            <label class="field"><span>쇼츠 자막 크기 <b id="sh_ss_v">${(p.video.shorts_sub_scale ?? 1.45).toFixed(2)}배</b></span><input type="range" id="sh_ss" min="1" max="2.4" step="0.05" value="${p.video.shorts_sub_scale ?? 1.45}" oninput="$('#sh_ss_v').textContent=(+this.value).toFixed(2)+'배'" onchange="saveCta()"></label>
             <label class="field"><span>제목 글꼴</span><select id="sh_tf" onchange="saveCta()">${shortsFontOptions(p.video.shorts_title_font ?? "BlackHanSans-Regular.ttf")}</select></label>
             <label class="field"><span>자막 글꼴</span><select id="sh_sf" onchange="saveCta()">${shortsFontOptions(p.video.shorts_sub_font ?? "NanumGothic-ExtraBold.ttf")}</select></label>
           </div>

@@ -545,6 +545,13 @@ def _text_width(line, fs):
     return wd * fs
 
 
+def _title_margin(st, w, h):
+    """쇼츠 제목 글자의 위쪽 여백. 크림색 띠가 있으면 띠를 화면 맨 위에 붙인다."""
+    if st.get("title_banner"):
+        return int(int(w * float(st.get("title_size", 0.075))) * 0.45)
+    return int(h * 0.09)
+
+
 def _pill_line(s, e, text, fs, st, w, h, margin_v):
     """자막 뒤에 긴 타원형(알약 모양) 틀을 그리는 ASS 줄. 글자 아래쪽이 h - margin_v 에 온다."""
     rows = [r for r in text.split("\n") if r.strip()] or [text]
@@ -595,7 +602,7 @@ def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
         "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         f"Style: Text,{font},{text_style}",
         f"Style: Box,{font},{box_style}",
-        f"Style: Title,{st.get('title_font') or font},{int(w * float(st.get('title_size', 0.075)))},{_ass_color(st.get('title_color', '#ffffff'))},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,{w * 0.01:.1f},{w * 0.004:.1f},8,{int(w * 0.06)},{int(w * 0.06)},{int(h * 0.09)},1",
+        f"Style: Title,{st.get('title_font') or font},{int(w * float(st.get('title_size', 0.075)))},{_ass_color(st.get('title_color', '#ffffff'))},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,{w * 0.01:.1f},{w * 0.004:.1f},8,{int(w * 0.06)},{int(w * 0.06)},{_title_margin(st, w, h)},1",
         f"Style: Badge,{font},{int(w * 0.05)},&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1",
         f"Style: Cta,{font},{_cta_size(cta, w, st)},&H0000E6FF,&H000000FF,&H40000000,&H40000000,-1,0,0,0,100,{_cta_scale_y(cta, st)},0,0,3,{w * 0.03:.1f},0,5,0,0,0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -610,7 +617,7 @@ def write_ass(path, cues, st, w, h, title=None, title_end=None, cta=None):
             fs = int(w * float(st.get("title_size", 0.075)))
             n = title.count("\n") + 1
             pad = int(fs * 0.45)
-            top = int(h * 0.09) - pad
+            top = _title_margin(st, w, h) - pad
             bh = int(n * fs * 1.0) + 2 * pad
             edge = max(2, int(h * 0.003))
             end = _ts(title_end or 3600)
