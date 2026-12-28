@@ -671,12 +671,28 @@ def helper_scene_prompt(p, i):
 HELPER_NEXT = "다음 장면을 그려 주세요. 처음과 같은 그림체로"
 
 
-def helper_next(p):
-    """한 번에 붙여 넣기 방식에서 그림을 한 장 받을 때마다 보내는 짧은 말. 그림체를 잊지 않게 다시 적는다."""
-    return HELPER_NEXT + (", 손으로 그린 2D 그림으로(사진 아님)" if is_illustration(p) else "") + ", 그림 안에 글자 없이."
+HELPER_COUNTS = (1, 3, 5)  # 그림 채팅에서 한 번에 받을 장수. 3장씩이 빠르고 순서도 잘 지켰다(사용자 확인)
+HELPER_SEPARATE = "장면마다 따로따로 그림 1장씩 만들고, 여러 장면을 한 그림에 합치거나 칸을 나누지 마세요."
 
 
-def helper_batch(p, start=0):
+def helper_count(v):
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return 3
+    return v if v in HELPER_COUNTS else 3
+
+
+def helper_next(p, count=3):
+    """한 번에 붙여 넣기 방식에서 그림을 받을 때마다 보내는 짧은 말. 그림체를 잊지 않게 다시 적는다."""
+    tail = (", 손으로 그린 2D 그림으로(사진 아님)" if is_illustration(p) else "") + ", 그림 안에 글자 없이."
+    if count == 1:
+        return HELPER_NEXT + tail
+    return (f"목록의 다음 장면 {count}개를 순서대로 이어서 그려 주세요. 남은 장면이 {count}개보다 적으면 남은 만큼만 그려 주세요. "
+            f"{HELPER_SEPARATE} 처음과 같은 그림체로{tail}")
+
+
+def helper_batch(p, start=0, count=3):
     """반자동 도우미: 빈 장면 전체를 한 번에 붙여 넣는 지시문. 그다음부터는 '다음'만 보내면 된다.
     그림은 내려받은 순서대로 빈 장면에 들어가므로 목록도 같은 순서(start부터, 빈 장면만)로 만든다."""
     scenes = p["storyboard"]["scenes"]
@@ -689,8 +705,10 @@ def helper_batch(p, start=0):
     ratio = "가로 16:9" if _res(p)[0] >= _res(p)[1] else "세로 9:16"
     illu = is_illustration(p)
     head = [f"유튜브 영상에 쓸 그림 {len(todo)}장을 아래 목록 순서대로 그려 주세요.",
-            "- 한 번에 한 장만 그려 주세요. 제가 '다음'이라고 하면 목록의 다음 장면을 그려 주세요.",
-            "- 그림을 보낼 때 답글 첫 줄에 '장면 번호'만 적어 주세요. 그림 안에는 번호나 글자를 넣지 마세요.",
+            *(["- 한 번에 한 장만 그려 주세요. 제가 '다음'이라고 하면 목록의 다음 장면을 그려 주세요."] if count == 1 else
+              [f"- 한 번에 {count}장씩, 목록 순서대로 이어서 그려 주세요. 제가 '다음'이라고 하면 그다음 장면 {count}개를 그려 주세요.",
+               f"- {HELPER_SEPARATE}"]),
+            "- 그림을 보낼 때 " + ("답글 첫 줄에" if count == 1 else "그림마다 바로 위에") + " '장면 번호'만 적어 주세요. 그림 안에는 번호나 글자를 넣지 마세요.",
             f"- 모든 그림의 그림체: {style_prompt(p)}" + (f", {ILLUST_GUARD}" if illu else ""),
             f"- 비율: {ratio}"]
     if illu:
@@ -710,8 +728,10 @@ def helper_batch(p, start=0):
         elif char and scene_has_character(p, sc):
             line += "\n주인공이 나오는 장면"
         body.append(line)
-    return ("\n".join(head) + "\n" + "\n\n".join(body)
-            + f"\n\n이해했으면 바로 [장면 {todo[0] + 1}]부터 그려 주세요.")
+    first = todo[:count]
+    now = (f"[장면 {first[0] + 1}]부터" if len(first) == 1 else
+           ", ".join(f"[장면 {i + 1}]" for i in first) + f" 그림 {len(first)}장을 따로따로")
+    return "\n".join(head) + "\n" + "\n\n".join(body) + f"\n\n이해했으면 바로 {now} 그려 주세요."
 
 
 # ---------------- 6. 영상 ----------------

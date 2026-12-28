@@ -739,12 +739,16 @@ const isFollower = (scenes, i) => scenes[i].img != null && scenes.findIndex(s =>
 // ---------------- 반자동 그림 도우미 ----------------
 const HELPER_SITES = {gemini: ["Gemini", "https://gemini.google.com/app"], chatgpt: ["ChatGPT", "https://chatgpt.com/"], none: ["열지 않음", ""]};
 let helperPoll = null, helperSeen = 0;
+// 한 번에 받을 그림 장수 (1, 3, 5). 기본 3장
+const helperCount = () => { try { const n = +localStorage.vwCount; return [1, 3, 5].includes(n) ? n : 3; } catch (e) { return 3; } };
 function helperPanel() {
   const site = (() => { try { return localStorage.vwSite || "gemini"; } catch (e) { return "gemini"; } })();
+  const cnt = helperCount();
   return `<div class="panel" id="helper"><div class="row"><h2 class="grow" style="margin:0">무료 반자동 도우미 <span class="pill ok">키 필요 없음</span></h2>
       <span class="tiny dim">사이트는 내가 직접 쓰고, 받은 그림은 앱이 알아서 장면에 넣어요</span></div>
     <div class="row end" style="margin-top:10px">
       <label class="field"><span>그림 사이트</span><select id="h_site" onchange="try{localStorage.vwSite=this.value}catch(e){}">${Object.entries(HELPER_SITES).map(([k, [n]]) => `<option value="${k}" ${k === site ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label class="field"><span>한 번에 받을 그림</span><select id="h_count" onchange="helperSetCount(this.value)">${[1, 3, 5].map(n => `<option value="${n}" ${n === cnt ? "selected" : ""}>${n}장씩${n === 3 ? " (추천)" : ""}</option>`).join("")}</select></label>
       <label class="field grow"><span>그림을 받는 폴더 (브라우저 다운로드 폴더)</span><input id="h_dir" placeholder="C:\\Users\\이름\\Downloads"></label>
       <button id="h_toggle" onclick="helperToggle()">도우미 시작</button></div>
     <div id="h_body" style="margin-top:12px"></div></div>`;
@@ -776,8 +780,8 @@ function helperDraw(h) {
   $("#h_body").innerHTML = `
     ${t !== null && t !== undefined ? `<div class="hint" style="margin-bottom:10px"><b>한 번에 붙여 넣기 (추천)</b> · 빈 장면 전부를 한 번에 보내고, 그다음부터는 '다음'만 보내요.
       <div class="row" style="gap:8px;margin-top:6px"><button onclick="helperBatch(${t})">빈 장면 모두 한 번에 복사${HELPER_SITES[$("#h_site").value][1] ? " + 사이트 열기" : ""}</button>
-        <button class="ghost" onclick="helperNext()">'다음' 복사</button></div>
-      <span class="tiny dim">그림 사이트의 <b>새 채팅</b>에 붙여 넣으면 장면 ${t + 1}부터 그려요. 그림이 나올 때마다 오른쪽 클릭 → 이미지 복사(또는 다운로드) → '다음' 붙여 넣기. 받은 순서대로 빈 장면에 자동으로 들어가요. 그림이 사진처럼 나오면 '다음' 대신 "앞 그림들과 같은 웹툰 그림으로 다시"라고 보내세요.</span></div>` : ""}
+        <button class="ghost" onclick="helperNext()">'다음${helperCount() > 1 ? ` ${helperCount()}장` : ""}' 복사</button></div>
+      <span class="tiny dim">그림 사이트의 <b>새 채팅</b>에 붙여 넣으면 장면 ${t + 1}부터 ${helperCount()}장씩 그려요. <b>장면 순서대로</b> 한 장씩 오른쪽 클릭 → 이미지 복사(또는 다운로드)하고, 들어간 것을 본 뒤 다음 그림을 복사하세요. ${helperCount()}장을 다 넣었으면 '다음'을 복사해 붙여 넣기. 그림체가 달라지면 "앞 그림들과 같은 그림체로 다시"라고 보내세요.</span></div>` : ""}
     <div class="row" style="gap:8px"><button class="ghost" onclick="helperIntro()">① 시작 지시문 복사 (대화 처음 한 번)</button>
       ${t === null || t === undefined ? `<span class="ok">모든 장면에 그림이 들어갔어요 🎉</span>` :
         `<button onclick="helperCopy(${t})">② 장면 ${t + 1} 프롬프트 복사${HELPER_SITES[$("#h_site").value][1] ? " + 사이트 열기" : ""}</button>
@@ -814,8 +818,9 @@ function helperWatch() {
 function openSite() { const u = HELPER_SITES[$("#h_site").value][1]; if (u) window.open(u, "vw_imagesite"); }
 function helperIntro() { return copyFrom(promptOf("helper_intro")).then(openSite); }
 function helperCopy(i) { return copyFrom(promptOf(`scene:${i}`)).then(openSite); }
-function helperBatch(t) { return copyFrom(promptOf(`helper_batch:${t}`)).then(openSite); }
-function helperNext() { return copyFrom(promptOf("helper_next")); }
+function helperBatch(t) { return copyFrom(promptOf(`helper_batch:${t}:${helperCount()}`)).then(openSite); }
+function helperNext() { return copyFrom(promptOf(`helper_next:${helperCount()}`)); }
+async function helperSetCount(v) { try { localStorage.vwCount = v; } catch (e) {} helperDraw(await api("/api/helper")); }
 async function helperSkip(i) {
   const n = state.p.storyboard.scenes.length;
   let k = (i + 1) % n;

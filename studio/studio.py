@@ -35,7 +35,7 @@ import prompts  # noqa: E402
 import render  # noqa: E402
 
 APP_NAME = "AI 영상 공방"
-VERSION = "1.3.56"
+VERSION = "1.3.57"
 DATA_DIR = Path(os.environ.get("VIDEO_WORKSHOP_HOME") or (Path(os.environ.get("APPDATA", Path.home())) / "VideoWorkshop"))
 PROJECTS = DATA_DIR / "projects"
 CONFIG = DATA_DIR / "config.json"
@@ -388,9 +388,11 @@ def prompt_for(p, step, cfg):
     elif step == "helper_intro":
         return pipeline.helper_intro(p)
     elif step.startswith("helper_batch"):
-        return pipeline.helper_batch(p, int(step.split(":")[1]) if ":" in step else 0)
-    elif step == "helper_next":
-        return pipeline.helper_next(p)
+        a = step.split(":")  # helper_batch:시작 장면:한 번에 받을 장수
+        return pipeline.helper_batch(p, int(a[1]) if len(a) > 1 else 0, pipeline.helper_count(a[2] if len(a) > 2 else None))
+    elif step.startswith("helper_next"):
+        a = step.split(":")
+        return pipeline.helper_next(p, pipeline.helper_count(a[1] if len(a) > 1 else None))
     elif step.startswith("scene:"):
         return pipeline.helper_scene_prompt(p, int(step.split(":")[1]))
     elif step.startswith("style:"):
